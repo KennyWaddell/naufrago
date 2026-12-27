@@ -11,7 +11,7 @@
 ## Qué incluye esta versión (`v0.9.0-beta`)
 
 - **Gran isla tropical (`680 × 320 m` de tierra + océano profundo):**
-  - Playa inicial, arroyo interior, cordillera norte con mirador, selva densa (`1.800` elementos en un solo *draw call*), restos costeros arrastrados y dos claros de campamentos antiguos.
+  - Playa inicial, arroyo interior, cordillera norte con mirador, selva densa (`1.800` elementos sectorizados `4×2` con *culling* espacial), restos costeros arrastrados y dos claros de campamentos antiguos.
   - **Campamento de sobrevivientes (Oeste):** 3 refugios *A-frame* en pie, mesa con suministros, estante de secado, caja naranja de salvamento, poste señalizador, fogata viva con columna de humo guía, **radio VHF interactiva con estática** y 6 siluetas vigilando desde el borde del monte.
   - **Asentamiento de náufragos antiguos (Este, alejado a `286 m`):** 4 chozas con chapas oxidadas, 14 estacas perimetrales, 3 tótems de aviso, colgador ritual, gran hoguera + segundo brasero, humo oscuro, **6 siluetas oscuras** que se esconden al acercarse y **zumbido grave progresivo** por proximidad.
   - **Arrecife sumergible** con restos del *M/V Christine* en el horizonte.
@@ -22,26 +22,27 @@
   - Al reunir las 3 piezas y volver a la **radio VHF del campamento oeste**, se activa la señal de rescate con pantalla de cierre y opción de **seguir sobreviviendo** o **volver a empezar**.
 - **Fauna terrestre y marina reactiva:**
   - **4 especies de peces** (*Sardina*, *Pargo*, *Pez loro*, *Atún*) con **caña de pescar** crafteable y restricción realista de herramienta por especie.
-  - **Cangrejos** defensivos, **22 jabalíes** (embisten si te acercas), **18 tortugas** costeras, **20 serpientes nocturnas** (huyen de la antorcha), **18 iguanas tropicales**, **14 monos capuchinos** (actúan como alarma en estéreo ante peligros y a veces tiran coco/hoja) y **24 aves** en 4 bandadas.
+  - **Cangrejos** defensivos, **22 jabalíes** (alerta → embestida → huyen heridos), **18 tortugas** costeras, **20 serpientes nocturnas** (siseo previo, huyen de la antorcha), **18 iguanas tropicales**, **14 monos capuchinos** (alarma en estéreo ante peligros), **24 aves** en 4 bandadas y **1 tiburón de arrecife** junto a la batería hundida (defendible con lanza).
 - **Supervivencia manual y *bushcraft*:**
   - **7 climas tropicales:** *Soleado*, *Calor extremo*, *Nublado*, *Niebla densa*, *Viento fuerte*, *Lluvia* y *Tormenta* (con restos nuevos en la playa al despejar tormentas).
-  - **Ciclo día/noche y marea sutil (`±0.32 m`):** ritmo de reloj configurable (**Clásico ~18 min** / **Extremo ~28 min**) y acción **`Esperar 2 h`** junto a fogata o refugio.
+  - **Ciclo día/noche y marea sutil (`±0.32 m`):** día completo fijo en **30 min reales**.
   - **Vitales y afecciones:** Salud, Energía, Hambre, Sed, `O₂`, Calor, Humedad y **Compostura / Moral** (baja en oscuridad, lluvia sin techo, enfermedad o tensión del Este; sube con refugio seco, fuego y comida caliente).
-  - **Conservación y ahumador:** la carne/pescado/cangrejo crudos se echan a perder cada día; el **Ahumador** (`2 Madera + 1 Cuerda`) junto a la fogata los conserva como *Pez/Carne ahumada*.
-  - **Flora educativa y huerto básico:** **bayas silvestres** (comestibles en claros) vs. **bayas oscuras** (tóxicas en selva profunda, documentadas en *Manual de campo*), y un **huerto** de 3 etapas cerca del arroyo (plantar, regar o lluvia, cosechar bayas y aloe).
-  - **Equipo de expedición:** **Sombrero de palma** (reduce a la mitad el golpe de `Calor extremo`), **Cantimplora** (4 tomas de agua segura) y **balizas de ruta (`N`)** con pilas de piedra visibles en el mundo y en el mapa (máx. 12).
-  - **Agua segura:** recoger *Agua cruda* en el arroyo, construir el **Filtro de agua** (4 etapas visuales) y hervirla en la fogata.
+  - **Conservación, salazón y ahumador:** la carne/pescado/cangrejo crudos se echan a perder cada día; el **Ahumador** (`2 Madera + 1 Cuerda`, **2 min reales**) los conserva, y también puedes evaporar **agua de mar** al fuego para obtener **sal marina** y curar **Pez salado**.
+  - **Flora educativa y huerto básico:** **bayas silvestres** (comestibles en claros) vs. **bayas oscuras** (tóxicas en selva profunda), **carbón activado** para aliviar malestar estomacal y un **huerto** de 3 etapas cerca del arroyo.
+  - **Equipo de expedición y desgaste:** **Sombrero de palma** (reduce a la mitad el golpe de `Calor extremo`), **Cantimplora** (4 tomas de agua segura), **balizas de ruta (`N`)** y durabilidad real en **caña (`10`), lanza (`14`) y hacha (`18`)**.
+  - **Agua segura:** recoger *Agua cruda* en el arroyo, construir el **Filtro de agua** (4 etapas, **2 min por toma**), hervirla en la fogata o armar un **Destilador solar** en la playa (3 etapas, condensa agua pura solo de día).
+  - **Antorcha y cabaña mejoradas:** la **antorcha** tiene duración real (~4 min), aviso de llama baja y se apaga bajo lluvia/tormenta al aire libre; la **cabaña grande** incluye **ventanas (2 etapas)** y **fogón rústico ventilado (3 etapas con leña)** para cocinar, hervir y encender la antorcha a resguardo.
   - **Construcción progresiva y colocación libre (`B`):** **Fogata**, **Refugio *lean-to***, **Toldo solar** (4 etapas), **Cabaña grande** (8 etapas con puerta y cama) —las 4 colocables libremente por toda la isla antes de terminarlas—, más **Filtro de agua** (4 etapas), **Ahumador**, **Paravientos** (`3 Madera + 1 Cuerda`, protege la fogata del viento y la lluvia) y **Huerto básico** (3 etapas).
   - **Tensión nocturna sutil:** acechador solitario en la niebla (se desvanece al acercarte y desaparece al apartar la mirada), pisadas y ramas secas en estéreo (baja frecuencia), percusión grave posicional hacia el Este y antorcha lejana entre los árboles.
 - **Interfaz, PWA y seguridad:**
-  - **Diario personal** en 3 pestañas (*Crónica*, *Pistas* y *Manual de campo* con **Regla de tres**, **Hipotermia vs. golpe de calor**, **Flora tóxica**, **Agua segura**, **Fuego**, **Heridas**, **Pesca** y **Señales**).
+  - **Diario personal** en 3 pestañas (*Crónica*, *Pistas* y *Manual de campo* con **Regla de tres**, **Hipotermia vs. golpe de calor**, **Flora tóxica**, **Agua segura**, **Destilador solar**, **Sal marina**, **Fuego**, **Heridas**, **Pesca** y **Señales**).
   - **Inventario** con iconos SVG, **Guía de recetas**, **Mapa** con niebla de exploración comprimida en base64 y **5 perfiles gráficos** (`Ultra bajo` a `Ultra alto`).
-  - **Service Worker *cache-first*** versionado (`v0.9.0-beta`) para juego 100 % offline y **auto-pausa** al cambiar de pestaña (`visibilitychange`).
+  - **Service Worker *cache-first*** versionado (`v0.9.0-beta`) para juego 100 % offline, **pantalla completa + orientación horizontal** en móvil y **auto-pausa** al cambiar de pestaña (`visibilitychange`).
   - **Exportar / Importar partida `.json`** con validación estricta de esquema, rangos, tamaño (`≤ 16 KB`) y bloqueo recursivo de claves peligrosas (`__proto__`, `constructor`, `prototype`).
   - **CSP estricta** (`default-src 'none'`, `script-src 'self'`, `object-src 'none'`, `base-uri 'self'`), plantilla `_headers` para Netlify (`frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`), cero `innerHTML`/`eval()`/`document.write()` y cero rastreadores.
-- **Prólogo *M/V Christine* (opcional):** accesible al iniciar partida nueva; al pulsar *Ir directo a la isla* o *Saltar prólogo* se reproduce una **micro-intro atmosférica** con señal *Mayday* y estática VHF (omitible con clic, `Espacio` o `Enter`).
+- **Inicio directo con micro-intro *M/V Christine*:** el juego arranca con una micro-intro atmosférica (señal *Mayday* y estática VHF, omitible con clic, `Espacio` o `Enter`) antes de despertar en la playa. *(El prólogo jugable a bordo está oculto temporalmente hasta pulirlo mejor).*
 - **Narrativa VHF y cierre visual:** subtítulo dedicado para transmisiones de radio (`CANAL 16 · VHF`) y **bengala ascendente** con audio al completar el rescate (`3/3`).
-- **Arquitectura modular (`~115 KB` gzipped total):** vistas de recetas, mapa e inventario extraídas a `js/ui.js` y prólogo del *M/V Christine* extraído a `js/ship.js`.
+- **Arquitectura modular (`~126 KB` gzipped total):** vistas de recetas, mapa e inventario en `js/ui.js`, fauna e IA en `js/fauna.js`, prólogo en `js/ship.js` y vegetación extra sectorizada **`4×2`** con *culling*.
 
 ---
 
@@ -57,19 +58,19 @@
 | `1` – `6` | Seleccionar ranura rápida |
 | `E` | Interactuar con el mundo / Mantener en fogata o palmeras |
 | `F` | Usar o consumir objeto seleccionado de la barra |
-| Clic izquierdo | Usar herramienta equipada (p. ej. lanza) |
+| Clic izquierdo | Lanza (estocada) / Caña de pescar (lanzar, esperar 8–13 s y tirar al picar) |
 | `T` | Encender / apagar antorcha |
 | `H` | Ocultar / mostrar mano |
 | `X` | Soltar herramienta equipada |
 | `B` | Mover / colocar estructura sin terminar aquí (`lean-to`, fogata, toldo, cabaña) |
-| `Q` | Esperar 2 h (cerca de fogata, refugio, toldo o cabaña) |
 | `N` | Colocar baliza de ruta (2 Piedra, máx. 12) |
 | `G` o `R` | Guía de recetas |
 | `I` | Inventario |
 | `K` | Mapa de la isla (una vez trazado) |
 | `J` o `Tab` | Diario personal |
 | `M` | Silenciar / activar sonido |
-| `P` o `Esc` | Pausa y opciones (ritmo de día, calidad, `.json`) |
+| `Pantalla` | Pantalla completa y orientación horizontal en móvil |
+| `P` o `Esc` | Pausa y opciones (recetas, diario, calidad, `.json`) |
 
 *(En dispositivos táctiles se activan joystick virtual, área de cámara y botón de acción).*
 
@@ -90,11 +91,8 @@ Abre `http://localhost:8080/` en tu navegador.
 
 ## Ideas futuras (post-`v1.0`)
 
-- Ahumador y deterioro de alimentos crudos.
-- Sistema de **Compostura / Moral** ligado a oscuridad, clima y la presencia del Este.
-- Flora comestible vs. tóxica con más entradas en el *Manual de campo* y huerto básico.
-- Colocación libre (`B`) extendida a fogata, toldo solar y cabaña.
-- Sectorización espacial de la vegetación (`4×2`) si se sigue ampliando el detalle en el futuro.
+- Pulir y reactivar el prólogo jugable a bordo del *M/V Christine* (hoy oculto por defecto mientras se mejora).
+- Audio ambiental real opcional con **Howler.js** (`.ogg` cortos) complementando la síntesis Web Audio actual.
 
 ---
 

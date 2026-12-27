@@ -56,7 +56,7 @@ export function renderGuideView(game) {
           title: "Antorcha de mano (T)",
           desc: "Requiere estar junto a una fogata encendida.",
           costs: [{ n: "Madera", have: w, need: 1 }, { n: "Hoja", have: l, need: 1 }],
-          ready: game.flags.campfireLit && w >= 1 && l >= 1 && Math.hypot(game.player.x - game.campfirePos[0], game.player.z - game.campfirePos[1]) <= 4.2,
+          ready: ((game.flags.campfireLit && Math.hypot(game.player.x - game.campfirePos[0], game.player.z - game.campfirePos[1]) <= 4.2) || (game.cabinBuilt && game.cabinStoveStage >= 3 && (game.cabinStoveFuel || 0) > 0 && Math.hypot(game.player.x - game.cabinPos[0], game.player.z - game.cabinPos[1]) <= 4.5)) && w >= 1 && l >= 1,
           craft: () => { game.toggleGuide(false); game.toggleTorch(); },
           craftLabel: "Prender"
         },
@@ -71,8 +71,9 @@ export function renderGuideView(game) {
             game.inventory.wood -= 2;
             game.inventory.leaf -= 1;
             game.inventory.spear = 1;
+            game.spearDur = 14;
             game.audio.playPickup(true);
-            game.showToast("Fabricaste una Lanza de madera.");
+            game.showToast("Fabricaste una Lanza de madera (14 usos).");
           }
         },
         {
@@ -87,14 +88,15 @@ export function renderGuideView(game) {
             game.inventory.stone -= 2;
             game.inventory.rope -= 1;
             game.inventory.axe = 1;
+            game.axeDur = 18;
             game.audio.playPickup(true);
-            game.showToast("Fabricaste un Hacha rústica.");
+            game.showToast("Fabricaste un Hacha rústica (18 usos).");
           }
         },
         {
           icon: "fishingRod",
           title: "Caña de pescar",
-          desc: "Pesca desde la orilla o mar abierto (mantén E según el pez).",
+          desc: "Clic izq. en el mar para lanzar, espera 8–13 s y tira al picar (10 capturas).",
           costs: [{ n: "Madera", have: w, need: 1 }, { n: "Cuerda", have: r, need: 1 }, { n: "Hoja", have: l, need: 1 }],
           ready: (game.inventory.fishingRod || 0) < 1 && w >= 1 && r >= 1 && l >= 1,
           owned: (game.inventory.fishingRod || 0) > 0,
@@ -103,8 +105,9 @@ export function renderGuideView(game) {
             game.inventory.rope -= 1;
             game.inventory.leaf -= 1;
             game.inventory.fishingRod = 1;
+            game.rodDur = 10;
             game.audio.playPickup(true);
-            game.showToast("Fabricaste una Caña de pescar.");
+            game.showToast("Fabricaste una Caña de pescar (10 capturas).");
           }
         },
         {
@@ -170,11 +173,12 @@ export function renderGuideView(game) {
         { icon: "torch", title: "Fogata (4 etapas)", desc: "Yesca + 2 troncos + mantener E 1.5 s para encender.", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Hoja", have: l, need: 1 }], ready: w >= 2 && l >= 1, canAction: game.campfireStage < 4, owned: game.campfireStage >= 4, craftLabel: "Colocar aquí", craft: () => { game.toggleGuide(false); game.placeStructureHere("campfire"); } },
         { icon: "wood", title: "Refugio lean-to (6 etapas)", desc: "Primer hogar básico para descansar y guardar (pulsa B).", costs: [{ n: "Madera", have: w, need: 3 }, { n: "Hoja", have: l, need: 3 }], ready: w >= 3 && l >= 3, canAction: !game.flags.shelterBuilt, owned: game.flags.shelterBuilt, craftLabel: "Colocar aquí", craft: () => { game.toggleGuide(false); game.placeStructureHere("shelter"); } },
         { icon: "leaf", title: "Toldo solar (4 etapas)", desc: "Techo abierto contra Calor extremo (sin paredes).", costs: [{ n: "Madera", have: w, need: 4 }, { n: "Hoja", have: l, need: 4 }], ready: w >= 4 && l >= 4, canAction: !game.canopyBuilt, owned: game.canopyBuilt, craftLabel: "Colocar aquí", craft: () => { game.toggleGuide(false); game.placeStructureHere("canopy"); } },
-        { icon: "stone", title: "Filtro de agua (arroyo)", desc: "Agua limpia (+68 Sed, +8 Salud). Se activa al reunir todo.", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Piedra", have: st, need: 2 }, { n: "Carbón", have: ch, need: 1 }], ready: w >= 2 && st >= 2 && ch >= 1, owned: game.waterFilterBuilt },
+        { icon: "stone", title: "Filtro de agua (arroyo)", desc: "Agua limpia (+68 Sed, +8 Salud, 2 min por toma). Se activa al reunir todo.", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Piedra", have: st, need: 2 }, { n: "Carbón", have: ch, need: 1 }], ready: w >= 2 && st >= 2 && ch >= 1, owned: game.waterFilterBuilt },
+        { icon: "rawWater", title: "Destilador solar (playa)", desc: "3 etapas en arena soleada. Destila agua pura solo de día sin tormenta (2 min).", costs: [{ n: "Piedra", have: st, need: 2 }, { n: "Madera", have: w, need: 1 }, { n: "Hoja", have: l, need: 3 }], ready: st >= 2 && w >= 1 && l >= 3, owned: (game.solarStillStage || 0) >= 3 },
         { icon: "smokedFish", title: "Ahumador (junto a fogata)", desc: "Conserva carne y pescado crudos para que no se pudran.", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Cuerda", have: r, need: 1 }], ready: w >= 2 && r >= 1, owned: game.smokerBuilt },
         { icon: "wood", title: "Paravientos (junto a fogata)", desc: "Protege la fogata del Viento fuerte (-60% consumo) y de la lluvia.", costs: [{ n: "Madera", have: w, need: 3 }, { n: "Cuerda", have: r, need: 1 }], ready: w >= 3 && r >= 1, owned: game.windbreakBuilt },
         { icon: "wildBerry", title: "Huerto básico (arroyo)", desc: "Planta, riega (o lluvia) y cosecha +3 Bayas +1 Aloe.", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Fibra", have: game.inventory.fiber || 0, need: 2 }], ready: w >= 2 && (game.inventory.fiber || 0) >= 2, owned: game.gardenStage > 0 },
-        { icon: "wood", title: "Cabaña grande (8 etapas)", desc: game.flags.shelterBuilt ? "Paredes, ventanas, puerta, cama y chimenea." : "Requiere construir primero el refugio lean-to.", costs: [{ n: "Madera", have: w, need: 20 }, { n: "Hoja", have: l, need: 16 }], ready: game.flags.shelterBuilt && w >= 20 && l >= 16, canAction: !game.cabinBuilt && game.flags.shelterBuilt, owned: game.cabinBuilt, craftLabel: "Colocar aquí", craft: () => { game.toggleGuide(false); game.placeStructureHere("cabin"); } }
+        { icon: "wood", title: "Cabaña grande (8 etapas)", desc: game.flags.shelterBuilt ? "Paredes, puerta, techo y cama. Luego: ventanas (pared izq., 2 etapas) y fogón rústico (esquina der., 3 etapas)." : "Requiere construir primero el refugio lean-to.", costs: [{ n: "Madera", have: w, need: 20 }, { n: "Hoja", have: l, need: 16 }], ready: game.flags.shelterBuilt && w >= 20 && l >= 16, canAction: !game.cabinBuilt && game.flags.shelterBuilt, owned: game.cabinBuilt, craftLabel: "Colocar aquí", craft: () => { game.toggleGuide(false); game.placeStructureHere("cabin"); } }
       ]
     }
   ];
@@ -276,6 +280,7 @@ export function renderMapView(game) {
   dot(game.shelterPos[0], game.shelterPos[1], 4, "#57e06a");
   if (game.canopyBuilt) dot(game.canopyPos[0], game.canopyPos[1], 3.8, "#82d672");
   if (game.cabinBuilt) dot(game.cabinPos[0], game.cabinPos[1], 5, "#2ea843");
+  if ((game.solarStillStage || 0) >= 3) dot(CONFIG.solarStillPos[0], CONFIG.solarStillPos[1], 3.5, "#74e8ff");
   dot(CONFIG.wreckPos[0], CONFIG.wreckPos[1], 5, "#f5c242");
   for (const cn of (game.cairns || [])) {
     dot(cn.x, cn.z, 3.0, "#ffd452");
@@ -296,7 +301,7 @@ export function renderMapView(game) {
 
 export function renderInventoryView(game) {
   game.dom.inventoryGrid.textContent = "";
-  const list = ["coco", "wood", "leaf", "fiber", "rope", "stone", "charcoal", "aloe", "bandage", "rawWater", "boiledWater", "canteen", "wildBerry", "toxicBerry", "fish", "cookedFish", "smokedFish", "crab", "cookedCrab", "meat", "cookedMeat", "smokedMeat", "palmHat", "torch", "spear", "axe", "fishingRod", "map"];
+  const list = ["coco", "wood", "leaf", "fiber", "rope", "stone", "charcoal", "aloe", "bandage", "rawWater", "boiledWater", "canteen", "seaWater", "seaSalt", "wildBerry", "toxicBerry", "fish", "cookedFish", "smokedFish", "saltedFish", "crab", "cookedCrab", "meat", "cookedMeat", "smokedMeat", "palmHat", "torch", "spear", "axe", "fishingRod", "map"];
 
   const addBtn = (card, label, onClick) => {
     const b = document.createElement("button");
@@ -329,9 +334,20 @@ export function renderInventoryView(game) {
     if (id === "coco" && qty > 0) {
       addBtn(card, "Consumir", () => { game.useHotbarSlot(0); game.renderInventory(); });
     } else if (id === "torch") {
-      addBtn(card, game.torchLit ? "Apagar" : "Encender (T)", () => { game.toggleInventory(false); game.toggleTorch(); });
+      const tPct = Math.round(game.torchFuel ?? 100);
+      addBtn(card, game.torchLit ? `Apagar (${tPct}%)` : `Encender (${tPct}%)`, () => { game.toggleInventory(false); game.toggleTorch(); });
     } else if (id === "aloe" && qty > 0) {
       addBtn(card, "Aplicar", () => { game.useHotbarSlot(4); game.renderInventory(); });
+    } else if (id === "charcoal" && qty > 0 && game.stomachSickTimer > 0) {
+      addBtn(card, "Aliviar malestar", () => {
+        game.inventory.charcoal--;
+        game.stomachSickTimer = 0;
+        game.stats.health = clamp(game.stats.health + 5, 0, 100);
+        game.audio.playPickup(true);
+        game.showToast("Tomaste carbón molido con agua: malestar estomacal aliviado.");
+        game.renderInventory();
+        game.scheduleSave();
+      });
     } else if (id === "bandage") {
       if (qty > 0) addBtn(card, "Usar (+28 Salud)", () => { game.useBandage(); game.renderInventory(); });
       addBtn(card, "Crear (2 Fibra + 1 Aloe)", () => {
@@ -510,14 +526,15 @@ export function renderInventoryView(game) {
         game.scheduleSave();
       });
     } else if (id === "spear") {
-      addBtn(card, qty > 0 ? "Lanza lista" : "Crear (2M+1H)", () => {
+      addBtn(card, qty > 0 ? `Lanza (${game.spearDur ?? 14}/14)` : "Crear (2M+1H)", () => {
         if (qty > 0) return;
         if (game.inventory.wood >= 2 && game.inventory.leaf >= 1) {
           game.inventory.wood -= 2;
           game.inventory.leaf -= 1;
           game.inventory.spear = 1;
+          game.spearDur = 14;
           game.audio.playPickup(true);
-          game.showToast("Fabricaste una Lanza de madera (+alcance de pesca).");
+          game.showToast("Fabricaste una Lanza de madera (14 usos).");
           game.updateHotbarUI();
           game.renderInventory();
           game.scheduleSave(true);
@@ -539,15 +556,16 @@ export function renderInventoryView(game) {
         }
       });
     } else if (id === "axe") {
-      addBtn(card, qty > 0 ? "Hacha lista" : "Crear (2M+2P+1C)", () => {
+      addBtn(card, qty > 0 ? `Hacha (${game.axeDur ?? 18}/18)` : "Crear (2M+2P+1C)", () => {
         if (qty > 0) return;
         if (game.inventory.wood >= 2 && (game.inventory.stone || 0) >= 2 && (game.inventory.rope || 0) >= 1) {
           game.inventory.wood -= 2;
           game.inventory.stone -= 2;
           game.inventory.rope -= 1;
           game.inventory.axe = 1;
+          game.axeDur = 18;
           game.audio.playPickup(true);
-          game.showToast("Fabricaste un Hacha rústica. ¡Ahora puedes talar árboles con E!");
+          game.showToast("Fabricaste un Hacha rústica (18 usos). ¡Tala árboles con E!");
           game.updateHotbarUI();
           game.renderInventory();
           game.scheduleSave(true);
@@ -556,21 +574,52 @@ export function renderInventoryView(game) {
         }
       });
     } else if (id === "fishingRod") {
-      addBtn(card, qty > 0 ? "Caña lista" : "Crear (1M+1C+1H)", () => {
+      addBtn(card, qty > 0 ? `Caña (${game.rodDur ?? 10}/10)` : "Crear (1M+1C+1H)", () => {
         if (qty > 0) return;
         if ((game.inventory.wood || 0) >= 1 && (game.inventory.rope || 0) >= 1 && (game.inventory.leaf || 0) >= 1) {
           game.inventory.wood -= 1;
           game.inventory.rope -= 1;
           game.inventory.leaf -= 1;
           game.inventory.fishingRod = 1;
+          game.rodDur = 10;
           game.audio.playPickup(true);
-          game.showToast("Fabricaste una Caña de pescar.");
+          game.showToast("Fabricaste una Caña de pescar (10 capturas).");
           game.updateHotbarUI();
           game.renderInventory();
           game.scheduleSave(true);
         } else {
           game.showToast("Caña: necesitas 1 Madera, 1 Cuerda y 1 Hoja.");
         }
+      });
+    } else if (id === "seaWater" && qty > 0) {
+      addBtn(card, "No beber (evapora)", () => {
+        game.showToast("Evapora el agua de mar en la fogata o el fogón para obtener Sal marina.");
+      });
+    } else if (id === "seaSalt" && qty > 0) {
+      addBtn(card, "Salar Pez (1Pez+1Sal)", () => {
+        if ((game.inventory.fish || 0) < 1) {
+          game.showToast("Necesitas 1 Pez crudo para curar con sal marina.");
+          return;
+        }
+        game.inventory.fish--;
+        game.inventory.seaSalt--;
+        game.inventory.saltedFish = clamp((game.inventory.saltedFish || 0) + 1, 0, 99);
+        game.audio.playPickup(true);
+        game.showToast("+1 Pez salado (no se echa a perder).");
+        game.renderInventory();
+        game.scheduleSave();
+      });
+    } else if (id === "saltedFish" && qty > 0) {
+      addBtn(card, "Comer (+56 H, -6 S)", () => {
+        game.inventory.saltedFish--;
+        game.stats.hunger = clamp(game.stats.hunger + 56, 0, 100);
+        game.stats.energy = clamp(game.stats.energy + 18, 0, 100);
+        game.stats.thirst = clamp(game.stats.thirst - 6, 0, 100);
+        game.morale = clamp((game.morale ?? 100) + 6, 0, 100);
+        game.startEatAnim();
+        game.showToast("Comiste pez salado (+56 Hambre, +18 Energía, -6 Sed).");
+        game.renderInventory();
+        game.scheduleSave();
       });
     } else if (id === "map") {
       addBtn(card, qty > 0 ? "Ver (K)" : "Crear (1H)", () => {

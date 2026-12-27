@@ -6,6 +6,7 @@ import { MeshBuilder, buildFlatBoxMesh, buildBirdMesh } from "./js/mesh.js";
 import { ProceduralAudio } from "./js/audio.js";
 import { decodeMapFog, readValidatedSave, parseImportedSave, buildSavePayload, writeSave, removeSave } from "./js/save.js";
 import { renderGuideView, renderMapView, renderInventoryView } from "./js/ui.js";
+import { updateFaunaAI } from "./js/fauna.js";
 import { buildShipMeshesView, startShipPrologueView, showShipDialogueView, getShipPromptView, shipInteractView, stepShipPrologueView, renderShipPrologueView } from "./js/ship.js";
 
 // 7. MOTOR PRINCIPAL Y ESTADO DEL JUEGO
@@ -91,7 +92,7 @@ class NaufragoGame {
     this.typewriterFullText = "";
     this.player = this.createInitialPlayer();
     this.stats = { health: 100, energy: 100, hunger: 100, thirst: 100 };
-    this.inventory = { coco: 0, wood: 0, leaf: 0, torch: 0, aloe: 0, fish: 0, spear: 0, map: 0, stone: 0, charcoal: 0, cookedFish: 0, fiber: 0, rope: 0, axe: 0, bandage: 0, fishingRod: 0, crab: 0, cookedCrab: 0, meat: 0, cookedMeat: 0, rawWater: 0, boiledWater: 0, smokedFish: 0, smokedMeat: 0, wildBerry: 0, toxicBerry: 0, palmHat: 0, canteen: 0 };
+    this.inventory = { coco: 0, wood: 0, leaf: 0, torch: 0, aloe: 0, fish: 0, spear: 0, map: 0, stone: 0, charcoal: 0, cookedFish: 0, fiber: 0, rope: 0, axe: 0, bandage: 0, fishingRod: 0, crab: 0, cookedCrab: 0, meat: 0, cookedMeat: 0, rawWater: 0, boiledWater: 0, smokedFish: 0, smokedMeat: 0, wildBerry: 0, toxicBerry: 0, palmHat: 0, canteen: 0, seaWater: 0, seaSalt: 0, saltedFish: 0 };
     this.warmth = 100;
     this.wetness = 0;
     this.morale = 100;
@@ -131,16 +132,32 @@ class NaufragoGame {
     this.radioMsgIdx = 0;
     this.campSightingDone = false;
     this.tribeWarned = false;
-    this.clockPace = (() => {
-      try { return localStorage.getItem("naufrago_pace_v1") === "extreme" ? "extreme" : "classic"; }
-      catch (_) { return "classic"; }
-    })();
     this.oxygen = 100;
     this.inWater = false;
     this.underwater = false;
     this.swimY = 0;
     this.cabinBuilt = false;
     this.cabinStage = 0;
+    this.cabinWinStage = 0;
+    this.cabinStoveStage = 0;
+    this.cabinStoveFuel = 0;
+    this.torchFuel = 100;
+    this.torchLowWarned = false;
+    this.fishingState = "idle";
+    this.fishingTimer = 0;
+    this.fishingBiteTimer = 0;
+    this.fishingAnim = 0;
+    this.waterFilterTimer = 0;
+    this.solarStillStage = 0;
+    this.solarStillTimer = 0;
+    this.smokerTimer = 0;
+    this.smokerItem = "";
+    this.rodDur = 10;
+    this.spearDur = 14;
+    this.axeDur = 18;
+    this.victoryDelayTimer = 0;
+    this.shark = { x: CONFIG.batteryPos[0] + 6, z: CONFIG.batteryPos[1] + 2, angle: 0, hp: 3, biteCd: 0, respawnTimer: 0 };
+    this.shelteredNow = false;
     this.cabinDoorOpen = false;
     this.cabinDoorAngle = 0;
     this.chimneySmokeTimer = 0;
@@ -280,7 +297,6 @@ class NaufragoGame {
       btnControlsClose: byId("btn-controls-close"),
       btnCtrlMute: byId("btn-ctrl-mute"),
       btnCtrlQuality: byId("btn-ctrl-quality"),
-      btnCtrlPace: byId("btn-ctrl-pace"),
       btnExportSave: byId("btn-export-save"),
       btnImportSave: byId("btn-import-save"),
       inputImportSave: byId("input-import-save"),
@@ -310,11 +326,10 @@ class NaufragoGame {
       btnPause: byId("btn-pause"),
       pauseModal: byId("pause-modal"),
       btnResume: byId("btn-resume"),
-      btnPauseWait: byId("btn-pause-wait"),
+      btnPauseGuide: byId("btn-pause-guide"),
       btnPauseJournal: byId("btn-pause-journal"),
       btnPauseMute: byId("btn-pause-mute"),
       btnPauseQuality: byId("btn-pause-quality"),
-      btnPausePace: byId("btn-pause-pace"),
       btnPauseRestart: byId("btn-pause-restart"),
       btnGuide: byId("btn-guide"),
       guideModal: byId("guide-modal"),
@@ -327,6 +342,10 @@ class NaufragoGame {
       btnJournal: byId("btn-journal"),
       btnMute: byId("btn-mute"),
       btnHand: byId("btn-hand"),
+      btnFullscreen: byId("btn-fullscreen"),
+      rotateOverlay: byId("rotate-overlay"),
+      btnRotateFs: byId("btn-rotate-fs"),
+      btnRotateDismiss: byId("btn-rotate-dismiss"),
       btnQuality: byId("btn-quality"),
       btnDebug: byId("btn-debug"),
       debugPanel: byId("debug-panel"),
@@ -348,12 +367,26 @@ class NaufragoGame {
       admRes: byId("adm-res"),
       admFood: byId("adm-food"),
       admHeal: byId("adm-heal"),
+      admMorale: byId("adm-morale"),
+      admDry: byId("adm-dry"),
       admHurt: byId("adm-hurt"),
       admTime: byId("adm-time"),
+      admDay: byId("adm-day"),
       admNight: byId("adm-night"),
       admWeather: byId("adm-weather"),
-      admBuild: byId("adm-build"),
+      admBFire: byId("adm-b-fire"),
+      admBShelter: byId("adm-b-shelter"),
+      admBCanopy: byId("adm-b-canopy"),
+      admBFilter: byId("adm-b-filter"),
+      admBStill: byId("adm-b-still"),
+      admBSmoker: byId("adm-b-smoker"),
+      admBWind: byId("adm-b-wind"),
+      admBGarden: byId("adm-b-garden"),
+      admBCabin: byId("adm-b-cabin"),
+      admBCabExt: byId("adm-b-cabext"),
       admGear: byId("adm-gear"),
+      admRescue: byId("adm-rescue"),
+      admEnding: byId("adm-ending"),
       admTpBeach: byId("adm-tp-beach"),
       admTpCamp: byId("adm-tp-camp"),
       admTpTotem: byId("adm-tp-totem"),
@@ -1027,6 +1060,19 @@ class NaufragoGame {
     wfStage4.cylinder(wfx, wfy + 0.92, wfz, 0.28, 0.28, 0.14, 6, [0.18, 0.19, 0.2]); // carbón activo
     const waterFilterStages = [wfStage1.upload(gl), wfStage2.upload(gl), wfStage3.upload(gl), wfStage4.upload(gl)];
 
+    // Destilador solar en la playa (3 etapas bushcraft: hueco/base, embudo hoja, cubierta con piedra)
+    const [ssx, ssz] = CONFIG.solarStillPos;
+    const ssy = getTerrainHeight(ssx, ssz);
+    const ssS1 = new MeshBuilder();
+    ssS1.cylinder(ssx, ssy - 0.04, ssz, 0.72, 0.64, 0.22, 7, [0.56, 0.49, 0.34]);
+    ssS1.rock(ssx + 0.58, ssy + 0.08, ssz + 0.2, 0.14, 0.1, 0.14, [0.52, 0.53, 0.54], 0.3);
+    const ssS2 = new MeshBuilder();
+    ssS2.cylinder(ssx, ssy + 0.05, ssz, 0.14, 0.34, 0.26, 6, [0.28, 0.54, 0.24]);
+    const ssS3 = new MeshBuilder();
+    ssS3.quad([ssx - 0.72, ssy + 0.24, ssz + 0.72], [ssx + 0.72, ssy + 0.24, ssz + 0.72], [ssx + 0.72, ssy + 0.24, ssz - 0.72], [ssx - 0.72, ssy + 0.24, ssz - 0.72], [0.76, 0.86, 0.88]);
+    ssS3.rock(ssx, ssy + 0.28, ssz, 0.13, 0.08, 0.13, [0.46, 0.48, 0.5], 0.5);
+    const solarStillStages = [ssS1, ssS2, ssS3].map((b) => b.upload(gl));
+
     // Mallas de objetos soltables y caña de pescar
     const torchDrop = new MeshBuilder();
     torchDrop.box(0, 0.25, 0, 0.07, 0.5, 0.07, [0.46, 0.29, 0.16], 0.2);
@@ -1088,8 +1134,17 @@ class NaufragoGame {
       aloeBuilder.tri([0, 0.03, 0], [dx * 0.42, 0.12, dz * 0.42], [dx * 0.22 - sx, 0.28, dz * 0.22 - sz], [0.19, 0.52, 0.35]);
     }
 
-    // Vegetación extra densa tipo selva profunda repartida por toda la gran isla (1 draw call)
-    const foliageExtra = new MeshBuilder();
+    // Vegetación extra densa sectorizada 4×2 con culling espacial por distancia/vista
+    const foliageSectors = [];
+    for (let sz = 0; sz < 2; sz++) {
+      for (let sx = 0; sx < 4; sx++) {
+        foliageSectors.push({
+          builder: new MeshBuilder(),
+          cx: -240 + sx * 160,
+          cz: -220 + sz * 150
+        });
+      }
+    }
     for (let i = 0; i < 1800; i++) {
       const gx = -305 + ((i * 73.1 + 17.3) % 610);
       const gz = -290 + ((i * 41.9 + 9.7) % 290);
@@ -1102,6 +1157,9 @@ class NaufragoGame {
       if (Math.hypot(gx - 115, gz + 135) < 4.5 || Math.hypot(gx + 80, gz + 210) < 4.5) continue;
       const gy = getTerrainHeight(gx, gz);
       if (gy < 0.44) continue;
+      const secX = clamp(Math.floor((gx + 320) / 160), 0, 3);
+      const secZ = clamp(Math.floor((gz + 300) / 150), 0, 1);
+      const foliageExtra = foliageSectors[secZ * 4 + secX].builder;
       const sc = 0.52 + (i % 5) * 0.16;
       const blades = 3;
       for (let b = 0; b < blades; b++) {
@@ -1133,6 +1191,9 @@ class NaufragoGame {
         foliageExtra.box(gx, gy + 0.28 * sc, gz, 0.13, 0.11, 0.13, i % 2 === 0 ? [0.92, 0.78, 0.24] : [0.88, 0.42, 0.36], i);
       }
     }
+    const foliageExtraSectors = foliageSectors
+      .map((s) => ({ cx: s.cx, cz: s.cz, mesh: s.builder.upload(gl) }))
+      .filter((s) => s.mesh.vertexCount > 0);
 
     // Nubes con volumen multicapa (layout flat 24 bytes: pos + color)
     const cloudVerts = [];
@@ -1363,12 +1424,9 @@ class NaufragoGame {
     const cabS7 = new MeshBuilder(); // 7: techo derecho (2 caras con grosor)
     cabS7.quad([cx, cy + 3.95, cz + 2.85], [cx + 3.25, cy + 2.75, cz + 2.85], [cx + 3.25, cy + 2.75, cz - 2.85], [cx, cy + 3.95, cz - 2.85], roofCol);
     cabS7.quad([cx, cy + 3.87, cz - 2.85], [cx + 3.25, cy + 2.67, cz - 2.85], [cx + 3.25, cy + 2.67, cz + 2.85], [cx, cy + 3.87, cz + 2.85], [0.2, 0.36, 0.18]);
-    const cabS8 = new MeshBuilder(); // 8: cama elevada + chimenea interior
+    const cabS8 = new MeshBuilder(); // 8: cama elevada (el fogón rústico ventilado se arma aparte paso a paso)
     cabS8.box(cx - 1.7, cy + 0.5, cz - 1.35, 1.35, 0.4, 1.95, [0.58, 0.42, 0.24], 0);
     cabS8.box(cx - 1.7, cy + 0.76, cz - 1.35, 1.25, 0.16, 1.85, [0.76, 0.72, 0.62], 0);
-    cabS8.box(cx + 1.85, cy + 0.95, cz - 1.65, 1.05, 1.65, 0.9, [0.46, 0.45, 0.44], 0);
-    cabS8.box(cx + 1.85, cy + 2.8, cz - 1.65, 0.62, 2.2, 0.62, [0.42, 0.41, 0.4], 0);
-    cabS8.box(cx + 1.85, cy + 0.42, cz - 1.1, 0.42, 0.28, 0.3, [1.0, 0.58, 0.18], 0);
     const cabinStages = [cabS1, cabS2, cabS3, cabS4, cabS5, cabS6, cabS7, cabS8].map((b) => b.upload(gl));
 
     // Fauna terrestre: jabalí y tortuga low-poly
@@ -1386,6 +1444,16 @@ class NaufragoGame {
     for (const [fx, fz] of [[-0.36, 0.22], [0.36, 0.22], [-0.34, -0.24], [0.34, -0.24]]) {
       turtleBuilder.box(fx, 0.08, fz, 0.22, 0.08, 0.14, [0.32, 0.48, 0.25], 0.2);
     }
+
+    // Tiburón de arrecife (patrulla cerca de la batería hundida; defendible con lanza)
+    const sharkBuilder = new MeshBuilder();
+    sharkBuilder.box(0, 0, 0, 0.48, 0.36, 1.85, [0.34, 0.41, 0.46], 0);
+    sharkBuilder.box(0, -0.1, 0.05, 0.42, 0.18, 1.5, [0.76, 0.8, 0.82], 0); // vientre claro
+    sharkBuilder.box(0, 0, 1.08, 0.34, 0.24, 0.48, [0.32, 0.39, 0.44], 0); // hocico
+    sharkBuilder.box(0, 0.34, -0.05, 0.08, 0.48, 0.42, [0.28, 0.34, 0.38], -0.22); // aleta dorsal
+    sharkBuilder.box(0, 0.06, -1.12, 0.08, 0.58, 0.42, [0.28, 0.34, 0.38], 0); // cola
+    sharkBuilder.box(-0.46, -0.06, 0.28, 0.52, 0.07, 0.26, [0.32, 0.39, 0.44], 0.18); // aleta izq
+    sharkBuilder.box(0.46, -0.06, 0.28, 0.52, 0.07, 0.26, [0.32, 0.39, 0.44], -0.18); // aleta der
 
     // Serpiente tropical nocturna (fauna lógica de isla)
     const snakeBuilder = new MeshBuilder();
@@ -1441,6 +1509,35 @@ class NaufragoGame {
     // Puerta abatible (origen en la bisagra izquierda)
     const cabinDoor = new MeshBuilder();
     cabinDoor.box(0.74, 1.12, 0, 1.48, 2.2, 0.12, [0.34, 0.21, 0.11], 0);
+
+    // Personalización de la cabaña paso a paso: Ventanas (2 etapas) y Fogón rústico ventilado (3 etapas)
+    const cabWinS1 = new MeshBuilder(); // 1/2: marcos de madera
+    const cabWinS2 = new MeshBuilder(); // 2/2: contraventanas abiertas y travesaños
+    for (const side of [-1, 1]) {
+      const wx = cx + side * 2.86;
+      const colFrame = [0.28, 0.18, 0.10];
+      const colShut = [0.38, 0.25, 0.14];
+      cabWinS1.box(wx, cy + 2.02, cz, 0.26, 0.1, 1.85, colFrame, 0);
+      cabWinS1.box(wx, cy + 1.14, cz, 0.26, 0.1, 1.85, colFrame, 0);
+      cabWinS1.box(wx, cy + 1.58, cz - 0.88, 0.26, 0.92, 0.1, colFrame, 0);
+      cabWinS1.box(wx, cy + 1.58, cz + 0.88, 0.26, 0.92, 0.1, colFrame, 0);
+      cabWinS2.box(wx + side * 0.08, cy + 1.58, cz - 1.24, 0.08, 0.88, 0.62, colShut, 0);
+      cabWinS2.box(wx + side * 0.08, cy + 1.58, cz + 1.24, 0.08, 0.88, 0.62, colShut, 0);
+      cabWinS2.box(wx, cy + 1.58, cz, 0.14, 0.86, 0.07, colFrame, 0);
+    }
+    const cabinWinStages = [cabWinS1, cabWinS2].map((b) => b.upload(gl));
+
+    const cabStoveS1 = new MeshBuilder(); // 1/3: base de piedra en la esquina
+    cabStoveS1.box(cx + 1.85, cy + 0.36, cz - 1.65, 1.1, 0.26, 0.96, [0.46, 0.45, 0.44], 0);
+    const cabStoveS2 = new MeshBuilder(); // 2/3: paredes laterales y tiro corto ventilado
+    cabStoveS2.box(cx + 1.85, cy + 1.05, cz - 1.65, 1.02, 1.25, 0.86, [0.44, 0.43, 0.42], 0);
+    cabStoveS2.box(cx + 1.85, cy + 2.75, cz - 1.65, 0.56, 2.25, 0.56, [0.4, 0.39, 0.38], 0);
+    const cabStoveS3 = new MeshBuilder(); // 3/3: rejilla metálica (siempre visible al terminar)
+    cabStoveS3.box(cx + 1.85, cy + 0.76, cz - 1.18, 0.56, 0.04, 0.34, [0.25, 0.25, 0.26], 0);
+    const cabinStoveStages = [cabStoveS1, cabStoveS2, cabStoveS3].map((b) => b.upload(gl));
+    const cabStoveEmbers = new MeshBuilder(); // Brasas solo visibles con cabinStoveFuel > 0
+    cabStoveEmbers.box(cx + 1.85, cy + 0.52, cz - 1.18, 0.52, 0.18, 0.32, [0.98, 0.48, 0.14], 0);
+    cabStoveEmbers.box(cx + 1.85, cy + 0.64, cz - 1.18, 0.3, 0.16, 0.2, [1.0, 0.78, 0.26], 0);
 
     // Sombras de contacto del refugio, fogata y cabaña
     this.shelterShadowSpot = { x: CONFIG.shelterPos[0], z: CONFIG.shelterPos[1], r: 2.8, a: 0.48 };
@@ -1544,7 +1641,7 @@ class NaufragoGame {
 
     return {
       world: world.upload(gl),
-      foliageExtra: foliageExtra.upload(gl),
+      foliageExtraSectors,
       water: water.upload(gl),
       stream: stream.upload(gl),
       fireStages,
@@ -1559,6 +1656,7 @@ class NaufragoGame {
       fiber: fiberBuilder.upload(gl),
       waterFilterGhost: waterFilterGhost.upload(gl),
       waterFilterStages,
+      solarStillStages,
       torch: torchDrop.upload(gl),
       spear: spearDrop.upload(gl),
       fishingRod: rodDrop.upload(gl),
@@ -1579,8 +1677,12 @@ class NaufragoGame {
       cabinGhost: cabinGhost.upload(gl),
       cabinStages,
       cabinDoor: cabinDoor.upload(gl),
+      cabinWinStages,
+      cabinStoveStages,
+      cabinStoveEmbers: cabStoveEmbers.upload(gl),
       boar: boarBuilder.upload(gl),
       turtle: turtleBuilder.upload(gl),
+      shark: sharkBuilder.upload(gl),
       snake: snakeBuilder.upload(gl),
       iguana: iguanaBuilder.upload(gl),
       monkey: monkeyBuilder.upload(gl),
@@ -1863,6 +1965,7 @@ class NaufragoGame {
 
     this.dom.btnContinue.addEventListener("click", () => {
       this.audio.unlock();
+      if (this.touchMode) this.enterFullscreenLandscape();
       this.loadSavedGame();
       this.beginPlaying();
     });
@@ -1870,12 +1973,32 @@ class NaufragoGame {
     if (this.dom.btnStartIsland) {
       this.dom.btnStartIsland.addEventListener("click", () => {
         this.audio.unlock();
+        if (this.touchMode) this.enterFullscreenLandscape();
         if (this.dom.playerNameInput) {
           const cleaned = this.sanitizePlayerName(this.dom.playerNameInput.value);
           this.playerName = cleaned || "Náufrago";
         }
         this.shouldBlinkOnWake = true;
         this.playMicroIntro(() => this.startNewGame());
+      });
+    }
+    if (this.dom.btnFullscreen) {
+      const canFs = Boolean(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
+      this.dom.btnFullscreen.classList.toggle("hidden", !canFs);
+      this.dom.btnFullscreen.addEventListener("click", () => this.toggleFullscreen());
+      const syncFs = () => this.updateFullscreenUI();
+      document.addEventListener("fullscreenchange", syncFs);
+      document.addEventListener("webkitfullscreenchange", syncFs);
+      this.updateFullscreenUI();
+    }
+    if (this.dom.btnRotateFs) {
+      this.dom.btnRotateFs.addEventListener("click", () => {
+        this.enterFullscreenLandscape();
+      });
+    }
+    if (this.dom.btnRotateDismiss && this.dom.rotateOverlay) {
+      this.dom.btnRotateDismiss.addEventListener("click", () => {
+        this.dom.rotateOverlay.classList.add("dismissed");
       });
     }
     if (this.dom.radioSubtitle) {
@@ -1926,21 +2049,18 @@ class NaufragoGame {
     this.dom.btnShipQuality.addEventListener("click", () => this.dom.btnQuality.click());
     this.dom.btnPause.addEventListener("click", () => this.togglePause());
     this.dom.btnResume.addEventListener("click", () => this.togglePause(false));
+    if (this.dom.btnPauseGuide) this.dom.btnPauseGuide.addEventListener("click", () => { this.togglePause(false); this.toggleGuide(true); });
     this.dom.btnPauseJournal.addEventListener("click", () => this.toggleJournal(true));
     if (this.dom.btnPauseControls) this.dom.btnPauseControls.addEventListener("click", () => this.toggleControls(true));
     if (this.dom.btnTitleControls) this.dom.btnTitleControls.addEventListener("click", () => this.toggleControls(true));
     if (this.dom.btnControlsClose) this.dom.btnControlsClose.addEventListener("click", () => this.toggleControls(false));
     if (this.dom.btnCtrlMute) this.dom.btnCtrlMute.addEventListener("click", () => this.dom.btnMute.click());
     if (this.dom.btnCtrlQuality) this.dom.btnCtrlQuality.addEventListener("click", () => this.dom.btnQuality.click());
-    if (this.dom.btnCtrlPace) this.dom.btnCtrlPace.addEventListener("click", () => this.toggleClockPace());
     if (this.dom.btnExportSave) this.dom.btnExportSave.addEventListener("click", () => this.exportSaveJson());
     if (this.dom.btnImportSave && this.dom.inputImportSave) {
       this.dom.btnImportSave.addEventListener("click", () => this.dom.inputImportSave.click());
       this.dom.inputImportSave.addEventListener("change", (ev) => this.importSaveJson(ev));
     }
-    if (this.dom.btnPauseWait) this.dom.btnPauseWait.addEventListener("click", () => { this.togglePause(false); this.waitTwoHours(); });
-    if (this.dom.btnPausePace) this.dom.btnPausePace.addEventListener("click", () => this.toggleClockPace());
-    this.updatePaceUI();
     this.dom.btnPauseMute.addEventListener("click", () => this.dom.btnMute.click());
     this.dom.btnPauseQuality.addEventListener("click", () => this.dom.btnQuality.click());
     this.dom.btnPauseRestart.addEventListener("click", () => {
@@ -2106,6 +2226,8 @@ class NaufragoGame {
       this.stats = { health: 100, energy: 100, hunger: 100, thirst: 100 };
       this.warmth = 100;
       this.wetness = 0;
+      this.oxygen = 100;
+      this.morale = 100;
       this.burnTimer = 0;
       this.stomachSickTimer = 0;
       this.woundTimer = 0;
@@ -2114,10 +2236,68 @@ class NaufragoGame {
       this.damageFlash = 0;
       if (this.dom.damageVignette) this.dom.damageVignette.style.opacity = "0";
       if (this.dom.coldVignette) this.dom.coldVignette.style.opacity = "0";
+      if (this.dom.moraleRow) this.dom.moraleRow.classList.add("hidden");
       this.updateConditionsUI();
       this.updateHudUI();
-      this.showToast("Admin: vitales y afecciones curados al 100%.");
+      this.showToast("Admin: vitales, moral y afecciones al 100%.");
     });
+    if (this.dom.admMorale) {
+      this.dom.admMorale.addEventListener("click", () => {
+        this.morale = 100;
+        if (this.dom.moraleRow) this.dom.moraleRow.classList.add("hidden");
+        this.updateHudUI();
+        this.showToast("Admin: moral restaurada al 100%.");
+      });
+    }
+    if (this.dom.admDry) {
+      this.dom.admDry.addEventListener("click", () => {
+        this.wetness = 0;
+        this.warmth = 100;
+        this.coldTimer = 0;
+        this.coldExposure = 0;
+        if (this.dom.coldVignette) this.dom.coldVignette.style.opacity = "0";
+        this.updateConditionsUI();
+        this.updateHudUI();
+        this.showToast("Admin: seco y con calor al 100%.");
+      });
+    }
+    if (this.dom.admDay) {
+      this.dom.admDay.addEventListener("click", () => {
+        this.minutes = CONFIG.startMinutes;
+        this.weather = "Soleado";
+        this.weatherTimer = 120;
+        this.updateHudUI();
+        this.showToast("Admin: mañana soleada (08:30).");
+      });
+    }
+    if (this.dom.admRescue) {
+      this.dom.admRescue.addEventListener("click", () => {
+        this.flags.hasTransmitter = true;
+        this.flags.hasBattery = true;
+        this.flags.hasAntenna = true;
+        this.showToast("Admin: 3/3 piezas de rescate añadidas.");
+      });
+    }
+    if (this.dom.admEnding) {
+      this.dom.admEnding.addEventListener("click", () => {
+        this.audio.unlock();
+        this.adminOpen = false;
+        if (this.dom.adminPanel) this.dom.adminPanel.classList.add("hidden");
+        this.flags.hasTransmitter = true;
+        this.flags.hasBattery = true;
+        this.flags.hasAntenna = true;
+        this.flags.rescueDone = false;
+        const [rx, rz] = CONFIG.survivorCampPos;
+        this.player.x = rx + 2.5;
+        this.player.z = rz + 6.5;
+        this.player.yaw = 0.12;
+        this.player.pitch = 0.24;
+        this.inWater = false;
+        this.underwater = false;
+        this.oxygen = 100;
+        this.triggerRescueEnding();
+      });
+    }
     this.dom.admTime.addEventListener("click", () => {
       this.advanceMinutes(180);
       this.updateHudUI();
@@ -2135,30 +2315,37 @@ class NaufragoGame {
       this.updateHudUI();
       this.showToast("Admin: clima -> " + this.weather);
     });
-    this.dom.admBuild.addEventListener("click", () => {
-      this.campfireStage = 4;
-      this.flags.campfireLit = true;
-      this.campfireFuel = 100;
-      this.shelterStage = 6;
-      this.flags.shelterBuilt = true;
-      this.cabinBuilt = true;
-      this.cabinStage = 8;
-      this.waterFilterStage = 4;
-      this.waterFilterBuilt = true;
-      this.canopyStage = 4;
-      this.canopyBuilt = true;
-      this.smokerBuilt = true;
-      this.windbreakBuilt = true;
-      this.gardenStage = 3;
-      this.gardenWatered = true;
-      this.showToast("Admin: fogata, refugio, toldo, filtro, ahumador, huerto y cabaña listos.");
-    });
+    const bindBuild = (el, fn, msg) => {
+      if (!el) return;
+      el.addEventListener("click", () => {
+        fn();
+        this.audio.playPickup(true);
+        this.updateHotbarUI();
+        this.scheduleSave(true);
+        this.showToast(msg);
+      });
+    };
+    bindBuild(this.dom.admBFire, () => { this.campfireStage = 4; this.flags.campfireLit = true; this.campfireFuel = 100; }, "Admin: fogata encendida.");
+    bindBuild(this.dom.admBShelter, () => { this.shelterStage = 6; this.flags.shelterBuilt = true; }, "Admin: refugio lean-to listo.");
+    bindBuild(this.dom.admBCanopy, () => { this.canopyStage = 4; this.canopyBuilt = true; }, "Admin: toldo solar listo.");
+    bindBuild(this.dom.admBFilter, () => { this.waterFilterStage = 4; this.waterFilterBuilt = true; }, "Admin: filtro de agua listo.");
+    bindBuild(this.dom.admBStill, () => { this.solarStillStage = 3; this.solarStillTimer = 0; }, "Admin: destilador solar listo en la playa.");
+    bindBuild(this.dom.admBSmoker, () => { this.smokerBuilt = true; }, "Admin: ahumador listo.");
+    bindBuild(this.dom.admBWind, () => { this.windbreakBuilt = true; }, "Admin: paravientos listo.");
+    bindBuild(this.dom.admBGarden, () => { this.gardenStage = 3; this.gardenWatered = true; }, "Admin: huerto listo y regado.");
+    bindBuild(this.dom.admBCabin, () => { this.cabinStage = 8; this.cabinBuilt = true; }, "Admin: cabaña grande lista (sin extras).");
+    bindBuild(this.dom.admBCabExt, () => { this.cabinStage = 8; this.cabinBuilt = true; this.cabinWinStage = 2; this.cabinStoveStage = 3; this.cabinStoveFuel = 100; }, "Admin: ventanas y fogón rústico de la cabaña listos.");
     this.dom.admGear.addEventListener("click", () => {
       this.inventory.map = Math.max(1, this.inventory.map || 0);
       this.inventory.spear = Math.max(1, this.inventory.spear || 0);
       this.inventory.axe = Math.max(1, this.inventory.axe || 0);
       this.inventory.torch = Math.max(1, this.inventory.torch || 0);
+      this.torchFuel = 100;
+      this.torchLowWarned = false;
       this.inventory.fishingRod = Math.max(1, this.inventory.fishingRod || 0);
+      this.rodDur = 10;
+      this.spearDur = 14;
+      this.axeDur = 18;
       this.inventory.palmHat = Math.max(1, this.inventory.palmHat || 0);
       this.inventory.canteen = Math.max(1, this.inventory.canteen || 0);
       this.canteenCharges = 4;
@@ -2171,6 +2358,10 @@ class NaufragoGame {
     this.dom.btnTouchAction.addEventListener("touchstart", (e) => {
       e.preventDefault();
       this.audio.unlock();
+      if (this.fishingState === "waiting" || this.fishingState === "bite") {
+        this.useFishingRod();
+        return;
+      }
       this.holdingAction = true;
       if (!this.isHoldFireTarget()) this.interact();
     }, { passive: false });
@@ -2192,8 +2383,11 @@ class NaufragoGame {
       if ((this.state !== STATES.PLAYING && this.state !== STATES.SHIP_PROLOGUE) || this.touchMode) return;
       this.audio.unlock();
       if (document.pointerLockElement === this.canvas) {
-        const holdingRod = (this.inventory.fishingRod || 0) > 0 && (this.inWater || this.player.z > 0.5);
-        if (this.state === STATES.PLAYING && !this.handHidden && !holdingRod && (this.inventory.spear || 0) > 0 && !this.torchLit) this.thrustSpear();
+        const holdingRod = !this.handHidden && !this.torchLit && (this.inventory.fishingRod || 0) > 0 && (this.inWater || this.player.z > 0.5 || (this.inventory.spear || 0) <= 0);
+        if (this.state === STATES.PLAYING) {
+          if (holdingRod) this.useFishingRod();
+          else if (!this.handHidden && (this.inventory.spear || 0) > 0 && !this.torchLit) this.thrustSpear();
+        }
         return;
       }
       if (this.canvas.requestPointerLock) {
@@ -2224,7 +2418,8 @@ class NaufragoGame {
     document.addEventListener("keydown", (e) => {
       if (this.dom.playerNameInput && document.activeElement === this.dom.playerNameInput) {
         if (e.code === "Enter") {
-          this.dom.btnStart.click();
+          const targetBtn = (!CONFIG.prologueEnabled && this.dom.btnStartIsland) ? this.dom.btnStartIsland : this.dom.btnStart;
+          targetBtn.click();
         }
         return;
       }
@@ -2236,7 +2431,10 @@ class NaufragoGame {
       if (this.state === STATES.PROLOGUE && !this.controlsOpen && (e.code === "Enter" || e.code === "Space")) {
         this.audio.unlock();
         if (this.hasSave) this.dom.btnContinue.click();
-        else this.dom.btnStart.click();
+        else {
+          const targetBtn = (!CONFIG.prologueEnabled && this.dom.btnStartIsland) ? this.dom.btnStartIsland : this.dom.btnStart;
+          targetBtn.click();
+        }
         return;
       }
 
@@ -2328,11 +2526,6 @@ class NaufragoGame {
 
       if (e.code === "KeyB" && this.state === STATES.PLAYING && !e.repeat) {
         this.placeShelterHere();
-        return;
-      }
-
-      if (e.code === "KeyQ" && this.state === STATES.PLAYING && !e.repeat) {
-        this.waitTwoHours();
         return;
       }
 
@@ -2449,7 +2642,7 @@ class NaufragoGame {
     }, { passive: true });
 
     this.dom.lookZone.addEventListener("touchmove", (e) => {
-      if (this.state !== STATES.PLAYING) return;
+      if (this.state !== STATES.PLAYING && this.state !== STATES.SHIP_PROLOGUE) return;
       for (const t of e.changedTouches) {
         if (t.identifier !== this.lookTouchId) continue;
         const dx = t.clientX - this.lookLast.x;
@@ -2499,23 +2692,25 @@ class NaufragoGame {
         this.showToast("No puedes encender la antorcha bajo el agua.");
         return;
       }
-      if (this.weather === "Tormenta") {
-        this.showToast("La tormenta impide encender la antorcha.");
+      if ((this.weather === "Lluvia" || this.weather === "Tormenta") && !this.shelteredNow) {
+        this.showToast(this.weather === "Tormenta" ? "La tormenta impide encender la antorcha." : "La lluvia impide encender la antorcha al aire libre.");
         return;
       }
       this.torchLit = true;
       this.audio.playPickup(true);
-      this.showToast("Antorcha encendida.");
+      this.showToast(`Antorcha encendida (${Math.round(this.torchFuel ?? 100)}%).`);
       this.scheduleSave();
       return;
     }
-    if (!this.flags.campfireLit) {
-      this.showToast("Primero necesitas una fogata encendida para prender la antorcha.");
+    const nearLitCampfire = this.flags.campfireLit && Math.hypot(this.player.x - this.campfirePos[0], this.player.z - this.campfirePos[1]) <= 4.2;
+    const nearLitStove = this.cabinBuilt && this.cabinStoveStage >= 3 && (this.cabinStoveFuel || 0) > 0
+      && Math.hypot(this.player.x - this.cabinPos[0], this.player.z - this.cabinPos[1]) <= 4.5;
+    if (!this.flags.campfireLit && !(this.cabinBuilt && this.cabinStoveStage >= 3 && (this.cabinStoveFuel || 0) > 0)) {
+      this.showToast("Primero necesitas una fogata o el fogón de la cabaña encendido para prender la antorcha.");
       return;
     }
-    const distFire = Math.hypot(this.player.x - this.campfirePos[0], this.player.z - this.campfirePos[1]);
-    if (distFire > 4.2) {
-      this.showToast("Acércate a la fogata encendida para prender la antorcha.");
+    if (!nearLitCampfire && !nearLitStove) {
+      this.showToast("Acércate a la fogata o al fogón encendido para prender la antorcha.");
       return;
     }
     const tc = CONFIG.costs.torch;
@@ -2523,10 +2718,12 @@ class NaufragoGame {
       this.inventory.wood -= tc.wood;
       this.inventory.leaf -= tc.leaf;
       this.inventory.torch = (this.inventory.torch || 0) + 1;
+      this.torchFuel = 100;
+      this.torchLowWarned = false;
       this.torchLit = true;
       this.audio.playPickup(true);
       this.unlockJournal("fire");
-      this.showToast("Antorcha encendida en la fogata (T para apagar).");
+      this.showToast(nearLitStove && !nearLitCampfire ? "Antorcha encendida en el fogón (T para apagar)." : "Antorcha encendida en la fogata (T para apagar).");
       this.updateHotbarUI();
       this.scheduleSave(true);
     } else {
@@ -2540,8 +2737,65 @@ class NaufragoGame {
 
   isHoldTarget() {
     return this.isHoldFireTarget()
-      || Boolean(this.activeTarget && this.activeTarget.action === "knock_coco")
-      || Boolean(this.activeTarget && this.activeTarget.action === "catch_fish" && (this.inventory.fishingRod || 0) > 0);
+      || Boolean(this.activeTarget && this.activeTarget.action === "knock_coco");
+  }
+
+  useFishingRod() {
+    if (this.state !== STATES.PLAYING || this.handHidden || this.torchLit) return;
+    if ((this.inventory.fishingRod || 0) <= 0) return;
+    if (!this.inWater && this.player.z <= 0.5) {
+      this.showToast("Acércate al mar o mete los pies en la orilla para lanzar la caña.");
+      return;
+    }
+    if (this.fishingState === "idle") {
+      const hasFishNear = this.fishes.some((fi) => !fi.caught && Math.hypot(fi.x - this.player.x, fi.z - this.player.z) < 26);
+      if (!hasFishNear) {
+        this.showToast("No se ve actividad de peces aquí. Prueba otra zona de la costa o el arrecife.");
+        return;
+      }
+      this.fishingState = "waiting";
+      this.fishingTimer = 8.0 + Math.random() * 5.0;
+      this.fishingBiteTimer = 0;
+      this.fishingAnim = 0.45;
+      this.audio.playSpearThrust();
+      setTimeout(() => { if (this.fishingState === "waiting") this.audio.playShoreWave(); }, 180);
+      this.showToast("Lanzaste la caña… espera a que pique (8–13 s).");
+    } else if (this.fishingState === "waiting") {
+      this.fishingState = "idle";
+      this.fishingTimer = 0;
+      this.fishingAnim = 0.3;
+      this.showToast("Recogiste el sedal demasiado pronto.");
+    } else if (this.fishingState === "bite") {
+      this.fishingState = "idle";
+      this.fishingBiteTimer = 0;
+      this.fishingAnim = 0.5;
+      let caught = null;
+      let bestD = 26;
+      for (const fi of this.fishes) {
+        if (fi.caught) continue;
+        const d = Math.hypot(fi.x - this.player.x, fi.z - this.player.z);
+        if (d < bestD) { bestD = d; caught = fi; }
+      }
+      if (!caught) {
+        this.showToast("El pez se alejó antes de tirar.");
+        return;
+      }
+      caught.caught = true;
+      const bonus = caught.species === 3 ? 2 : 1;
+      this.inventory.fish = clamp((this.inventory.fish || 0) + bonus, 0, 99);
+      if (caught.species === 3) this.stats.energy = clamp(this.stats.energy + 10, 0, 100);
+      this.rodDur = (this.rodDur ?? 10) - 1;
+      if (this.rodDur <= 0) {
+        this.inventory.fishingRod = Math.max(0, (this.inventory.fishingRod || 1) - 1);
+        this.rodDur = this.inventory.fishingRod > 0 ? 10 : 0;
+        this.showToast(`¡Buena captura! (+${bonus} Pez). Tu caña de pescar se rompió.`);
+      } else {
+        this.showToast(`¡Buena captura! ${caught.name || "Pez"} (+${bonus} Pez · caña ${this.rodDur}/10).`);
+      }
+      this.audio.playPickup(true);
+      this.updateHotbarUI();
+      this.scheduleSave(true);
+    }
   }
 
   startEatAnim() {
@@ -2739,7 +2993,7 @@ class NaufragoGame {
     }
     this.player = this.createInitialPlayer();
     this.stats = { health: 100, energy: 100, hunger: 100, thirst: 100 };
-    this.inventory = { coco: 0, wood: 0, leaf: 0, torch: 0, aloe: 0, fish: 0, spear: 0, map: 0, stone: 0, charcoal: 0, cookedFish: 0, fiber: 0, rope: 0, axe: 0, bandage: 0, fishingRod: 0, crab: 0, cookedCrab: 0, meat: 0, cookedMeat: 0, rawWater: 0, boiledWater: 0, smokedFish: 0, smokedMeat: 0, wildBerry: 0, toxicBerry: 0, palmHat: 0, canteen: 0 };
+    this.inventory = { coco: 0, wood: 0, leaf: 0, torch: 0, aloe: 0, fish: 0, spear: 0, map: 0, stone: 0, charcoal: 0, cookedFish: 0, fiber: 0, rope: 0, axe: 0, bandage: 0, fishingRod: 0, crab: 0, cookedCrab: 0, meat: 0, cookedMeat: 0, rawWater: 0, boiledWater: 0, smokedFish: 0, smokedMeat: 0, wildBerry: 0, toxicBerry: 0, palmHat: 0, canteen: 0, seaWater: 0, seaSalt: 0, saltedFish: 0 };
     this.warmth = 100;
     this.wetness = 0;
     this.morale = 100;
@@ -2779,16 +3033,32 @@ class NaufragoGame {
     this.radioMsgIdx = 0;
     this.campSightingDone = false;
     this.tribeWarned = false;
-    this.clockPace = (() => {
-      try { return localStorage.getItem("naufrago_pace_v1") === "extreme" ? "extreme" : "classic"; }
-      catch (_) { return "classic"; }
-    })();
     this.oxygen = 100;
     this.inWater = false;
     this.underwater = false;
     this.swimY = 0;
     this.cabinBuilt = false;
     this.cabinStage = 0;
+    this.cabinWinStage = 0;
+    this.cabinStoveStage = 0;
+    this.cabinStoveFuel = 0;
+    this.torchFuel = 100;
+    this.torchLowWarned = false;
+    this.fishingState = "idle";
+    this.fishingTimer = 0;
+    this.fishingBiteTimer = 0;
+    this.fishingAnim = 0;
+    this.waterFilterTimer = 0;
+    this.solarStillStage = 0;
+    this.solarStillTimer = 0;
+    this.smokerTimer = 0;
+    this.smokerItem = "";
+    this.rodDur = 10;
+    this.spearDur = 14;
+    this.axeDur = 18;
+    this.victoryDelayTimer = 0;
+    this.shark = { x: CONFIG.batteryPos[0] + 6, z: CONFIG.batteryPos[1] + 2, angle: 0, hp: 3, biteCd: 0, respawnTimer: 0 };
+    this.shelteredNow = false;
     this.cabinDoorOpen = false;
     this.cabinDoorAngle = 0;
     this.chimneySmokeTimer = 0;
@@ -2933,7 +3203,6 @@ class NaufragoGame {
     if (open) {
       if (this.dom.btnCtrlMute) this.dom.btnCtrlMute.textContent = "Sonido: " + (this.audio.muted ? "Silencio" : "Activo");
       if (this.dom.btnCtrlQuality) this.dom.btnCtrlQuality.textContent = "Calidad: " + CONFIG.quality[this.quality].label;
-      this.updatePaceUI();
       this.dom.controlsModal.classList.remove("hidden");
     } else {
       this.dom.controlsModal.classList.add("hidden");
@@ -3115,6 +3384,50 @@ class NaufragoGame {
     this.scheduleSave();
   }
 
+  enterFullscreenLandscape() {
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    const lockLandscape = () => {
+      try {
+        if (screen.orientation && typeof screen.orientation.lock === "function") {
+          screen.orientation.lock("landscape").catch(() => {});
+        }
+      } catch (_) {}
+      setTimeout(() => this.resize(), 180);
+    };
+    try {
+      if (req && !(document.fullscreenElement || document.webkitFullscreenElement)) {
+        const res = req.call(el);
+        if (res && typeof res.then === "function") res.then(lockLandscape).catch(() => lockLandscape());
+        else lockLandscape();
+      } else {
+        lockLandscape();
+      }
+    } catch (_) {
+      lockLandscape();
+    }
+  }
+
+  toggleFullscreen() {
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fsEl) {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      try {
+        if (exit) exit.call(document);
+        if (screen.orientation && typeof screen.orientation.unlock === "function") screen.orientation.unlock();
+      } catch (_) {}
+      return;
+    }
+    this.enterFullscreenLandscape();
+  }
+
+  updateFullscreenUI() {
+    if (!this.dom.btnFullscreen) return;
+    const active = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+    this.dom.btnFullscreen.textContent = active ? "Salir FS" : "Pantalla";
+    this.dom.btnFullscreen.classList.toggle("active", active);
+  }
+
   updateClickHint() {
     const show = this.state === STATES.PLAYING && !this.touchMode && !this.pointerLocked;
     this.dom.clickHint.classList.toggle("hidden", !show);
@@ -3185,7 +3498,7 @@ class NaufragoGame {
     this.dom.btnContinue.classList.toggle("hidden", !this.hasSave);
     if (this.dom.btnTitleControls) this.dom.btnTitleControls.classList.toggle("hidden", !this.hasSave);
     if (this.dom.btnDeleteSave) this.dom.btnDeleteSave.classList.toggle("hidden", !this.hasSave);
-    this.dom.btnStart.classList.toggle("hidden", this.hasSave);
+    this.dom.btnStart.classList.toggle("hidden", this.hasSave || !CONFIG.prologueEnabled);
     if (this.dom.btnStartIsland) this.dom.btnStartIsland.classList.toggle("hidden", this.hasSave);
     if (this.dom.prologueNameWrap) this.dom.prologueNameWrap.classList.toggle("hidden", this.hasSave);
     if (this.dom.prologueLinesWrap) this.dom.prologueLinesWrap.classList.toggle("hidden", this.hasSave);
@@ -3240,15 +3553,32 @@ class NaufragoGame {
     this.cabinStage = this.cabinBuilt
       ? 8
       : (typeof d.cabinStage === "number" && Number.isFinite(d.cabinStage) ? clamp(Math.floor(d.cabinStage), 0, 7) : 0);
+    this.cabinWinStage = typeof d.cabinWinStage === "number" && Number.isFinite(d.cabinWinStage)
+      ? clamp(Math.floor(d.cabinWinStage), 0, 2)
+      : (d.cabinWindows ? 2 : 0);
+    this.cabinStoveStage = typeof d.cabinStoveStage === "number" && Number.isFinite(d.cabinStoveStage)
+      ? clamp(Math.floor(d.cabinStoveStage), 0, 3)
+      : 0;
+    this.cabinStoveFuel = typeof d.cabinStoveFuel === "number" && Number.isFinite(d.cabinStoveFuel)
+      ? clamp(d.cabinStoveFuel, 0, 100)
+      : (this.cabinStoveStage >= 3 ? 100 : 0);
     this.waterFilterBuilt = Boolean(d.waterFilterBuilt);
     this.waterFilterStage = this.waterFilterBuilt
       ? 4
       : (typeof d.waterFilterStage === "number" && Number.isFinite(d.waterFilterStage) ? clamp(Math.floor(d.waterFilterStage), 0, 3) : 0);
+    this.waterFilterTimer = typeof d.waterFilterTimer === "number" && Number.isFinite(d.waterFilterTimer) ? clamp(d.waterFilterTimer, 0, 120) : 0;
+    this.solarStillStage = typeof d.solarStillStage === "number" && Number.isFinite(d.solarStillStage) ? clamp(Math.floor(d.solarStillStage), 0, 3) : 0;
+    this.solarStillTimer = typeof d.solarStillTimer === "number" && Number.isFinite(d.solarStillTimer) ? clamp(d.solarStillTimer, 0, 120) : 0;
+    this.smokerTimer = typeof d.smokerTimer === "number" && Number.isFinite(d.smokerTimer) ? clamp(d.smokerTimer, 0, 120) : 0;
+    this.smokerItem = (d.smokerItem === "fish" || d.smokerItem === "meat") ? d.smokerItem : "";
+    this.rodDur = typeof d.rodDur === "number" && Number.isFinite(d.rodDur) ? clamp(Math.floor(d.rodDur), 0, 10) : 10;
+    this.spearDur = typeof d.spearDur === "number" && Number.isFinite(d.spearDur) ? clamp(Math.floor(d.spearDur), 0, 14) : 14;
+    this.axeDur = typeof d.axeDur === "number" && Number.isFinite(d.axeDur) ? clamp(Math.floor(d.axeDur), 0, 18) : 18;
     this.canopyBuilt = Boolean(d.canopyBuilt);
     this.canopyStage = this.canopyBuilt
       ? 4
       : (typeof d.canopyStage === "number" && Number.isFinite(d.canopyStage) ? clamp(Math.floor(d.canopyStage), 0, 3) : 0);
-    for (const k of ["stone", "charcoal", "cookedFish", "fiber", "rope", "axe", "bandage", "fishingRod", "crab", "cookedCrab", "meat", "cookedMeat", "rawWater", "boiledWater", "smokedFish", "smokedMeat", "wildBerry", "toxicBerry", "palmHat", "canteen"]) {
+    for (const k of ["stone", "charcoal", "cookedFish", "fiber", "rope", "axe", "bandage", "fishingRod", "crab", "cookedCrab", "meat", "cookedMeat", "rawWater", "boiledWater", "smokedFish", "smokedMeat", "wildBerry", "toxicBerry", "palmHat", "canteen", "seaWater", "seaSalt", "saltedFish"]) {
       this.inventory[k] = typeof d.inventory[k] === "number" && Number.isFinite(d.inventory[k])
         ? clamp(Math.floor(d.inventory[k]), 0, 99)
         : 0;
@@ -3295,6 +3625,8 @@ class NaufragoGame {
       }
     }
     this.torchLit = Boolean(d.torchLit && this.inventory.torch > 0);
+    this.torchFuel = typeof d.torchFuel === "number" && Number.isFinite(d.torchFuel) ? clamp(d.torchFuel, 0, 100) : 100;
+    this.torchLowWarned = this.torchFuel <= 20;
     const secSet = new Set(Array.isArray(d.secrets) ? d.secrets.filter((x) => typeof x === "string") : []);
     for (const s of this.secrets) s.found = secSet.has(s.id);
     this.day = Math.floor(d.day);
@@ -3577,7 +3909,7 @@ class NaufragoGame {
           consider(fi.x, fi.z, `${fname} (requiere lanza o caña)`, "need_tool", { msg: `Para atrapar ${fname} necesitas lanza o caña.` }, fishRange);
         } else {
           const lbl = hasRod
-            ? `Mantén [E] para pescar ${fname} (${fi.pullDur.toFixed(1)}s)`
+            ? (this.fishingState === "bite" ? "¡PICA! Clic izq. (o E) para tirar" : (this.fishingState === "waiting" ? "Esperando picada…" : "Caña: clic izq. (o E) para lanzar"))
             : (hasSpear ? `Pescar ${fname} con lanza` : `Atrapar ${fname}`);
           consider(fi.x, fi.z, lbl, "catch_fish", fi, fishRange);
         }
@@ -3606,7 +3938,45 @@ class NaufragoGame {
       consider(cabX, cabZ + 2.1, lbl, "cabin_step", st);
     } else if (this.cabinBuilt) {
       consider(cabX, cabZ + 2.0, this.cabinDoorOpen ? "Cerrar puerta de la cabaña" : "Abrir puerta de la cabaña", "cabin_door", null);
-      consider(cabX - 1.2, cabZ - 0.9, "Dormir en la cama (+85 Energía, 6 h)", "cabin_sleep", null);
+      consider(cabX - 1.2, cabZ - 0.9, "Dormir en la cama (+100 E, +22 S, +28 M, 6 h)", "cabin_sleep", null);
+      // Ventanas paso a paso (2 etapas)
+      if (this.cabinWinStage < 2) {
+        const wSteps = [
+          { need: "wood", qty: 1, label: "Colocar marcos de madera (1 Madera)" },
+          { need: "rope", qty: 1, extra: "wood", extraQty: 1, label: "Montar contraventanas (1 Madera, 1 Cuerda)" }
+        ];
+        const ws = wSteps[this.cabinWinStage] || wSteps[0];
+        const okW = (this.inventory[ws.need] || 0) >= ws.qty && (!ws.extra || (this.inventory[ws.extra] || 0) >= ws.extraQty);
+        consider(cabX - 2.1, cabZ, okW ? `Ventanas (${this.cabinWinStage + 1}/2): ${ws.label}` : `Ventanas (${this.cabinWinStage + 1}/2): falta ${ws.label}`, "cabin_win_step", ws);
+      }
+      // Fogón rústico ventilado paso a paso (3 etapas)
+      if (this.cabinStoveStage < 3) {
+        const sSteps = [
+          { need: "stone", qty: 2, label: "Base de piedra en la esquina (2 Piedra)" },
+          { need: "stone", qty: 2, extra: "wood", extraQty: 1, label: "Paredes y tiro ventilado (2 Piedra, 1 Madera)" },
+          { need: "wood", qty: 1, extra: "leaf", extraQty: 1, label: "Encender brasas y rejilla (1 Madera, 1 Hoja)" }
+        ];
+        const ss = sSteps[this.cabinStoveStage] || sSteps[0];
+        const okS = (this.inventory[ss.need] || 0) >= ss.qty && (!ss.extra || (this.inventory[ss.extra] || 0) >= ss.extraQty);
+        consider(cabX + 1.85, cabZ - 1.1, okS ? `Fogón cabaña (${this.cabinStoveStage + 1}/3): ${ss.label}` : `Fogón (${this.cabinStoveStage + 1}/3): falta ${ss.label}`, "cabin_stove_step", ss);
+      } else if ((this.cabinStoveFuel || 0) <= 0) {
+        consider(cabX + 1.85, cabZ - 1.1, (this.inventory.wood || 0) >= 1 ? "Encender / recargar fogón de la cabaña (1 Madera)" : "Fogón apagado (falta 1 Madera)", "cabin_stove_refuel", null);
+      } else {
+        const sPct = Math.round(this.cabinStoveFuel || 0);
+        if ((this.inventory.rawWater || 0) > 0) {
+          consider(cabX + 1.85, cabZ - 1.1, `Hervir agua en el fogón (${sPct}%)`, "campfire_boil", null);
+        } else if ((this.inventory.fish || 0) > 0) {
+          consider(cabX + 1.85, cabZ - 1.1, `Asar pescado en el fogón (${sPct}%)`, "campfire_cook", null);
+        } else if ((this.inventory.meat || 0) > 0) {
+          consider(cabX + 1.85, cabZ - 1.1, `Asar carne en el fogón (${sPct}%)`, "campfire_cook_meat", null);
+        } else if ((this.inventory.crab || 0) > 0) {
+          consider(cabX + 1.85, cabZ - 1.1, `Asar cangrejo en el fogón (${sPct}%)`, "campfire_cook_crab", null);
+        } else if ((this.inventory.seaWater || 0) > 0) {
+          consider(cabX + 1.85, cabZ - 1.1, `Evaporar agua de mar → Sal (${sPct}%)`, "campfire_salt", null);
+        } else if ((this.inventory.wood || 0) >= 1) {
+          consider(cabX + 1.85, cabZ - 1.1, `Alimentar fogón de la cabaña (${sPct}%)`, "cabin_stove_refuel", null);
+        }
+      }
     }
 
     // Hallazgos ocultos de la isla
@@ -3643,10 +4013,17 @@ class NaufragoGame {
     if (!this.smokerBuilt) {
       const ok = (this.inventory.wood || 0) >= 2 && (this.inventory.rope || 0) >= 1;
       consider(smx, smz, ok ? "Construir Ahumador (2 Madera + 1 Cuerda)" : "Ahumador: requiere 2 Madera + 1 Cuerda", "smoker_build", null);
+    } else if (this.smokerItem) {
+      if (this.smokerTimer > 0) {
+        const sLeft = Math.ceil(this.smokerTimer);
+        consider(smx, smz, `Ahumando ${this.smokerItem === "fish" ? "pescado" : "carne"}… (${sLeft} s)`, "need_tool", { msg: `El ahumador tardará ${sLeft} s más (2 min en total).` });
+      } else {
+        consider(smx, smz, `Recoger ${this.smokerItem === "fish" ? "Pez ahumado" : "Carne ahumada"}`, "smoker_collect", null);
+      }
     } else if ((this.inventory.fish || 0) > 0) {
-      consider(smx, smz, "Ahumar pescado (→ Pez ahumado)", "smoker_fish", null);
+      consider(smx, smz, "Ahumar pescado (2 min reales)", "smoker_fish", null);
     } else if ((this.inventory.meat || 0) > 0) {
-      consider(smx, smz, "Ahumar carne (→ Carne ahumada)", "smoker_meat", null);
+      consider(smx, smz, "Ahumar carne (2 min reales)", "smoker_meat", null);
     }
 
     // Paravientos detrás de la fogata (reduce gasto en Viento fuerte y Lluvia)
@@ -3669,6 +4046,30 @@ class NaufragoGame {
       consider(gdx, gdz, "Cosechar huerto (+3 Bayas silvestres, +1 Aloe)", "garden_harvest", null);
     }
 
+    // Destilador solar en la playa (3 etapas bushcraft; solo destila con sol y sin tormenta)
+    const [ssx, ssz] = CONFIG.solarStillPos;
+    if (this.solarStillStage < 3) {
+      const ssSteps = [
+        { need: "stone", qty: 1, extra: "wood", extraQty: 1, label: "Cavar hueco y borde (1 Piedra, 1 Madera)" },
+        { need: "leaf", qty: 2, extra: "fiber", extraQty: 1, label: "Embudo colector (2 Hojas, 1 Fibra)" },
+        { need: "leaf", qty: 1, extra: "stone", extraQty: 1, label: "Cubierta sellada y piedra (1 Hoja, 1 Piedra)" }
+      ];
+      const st = ssSteps[this.solarStillStage] || ssSteps[0];
+      const ok = (this.inventory[st.need] || 0) >= st.qty && (this.inventory[st.extra] || 0) >= st.extraQty;
+      consider(ssx, ssz, ok ? `Destilador solar (${this.solarStillStage + 1}/3): ${st.label}` : `Destilador (${this.solarStillStage + 1}/3): falta ${st.label}`, "still_step", st);
+    } else if (this.solarStillTimer > 0) {
+      const left = Math.ceil(this.solarStillTimer);
+      const activeSun = this.nightFactor < 0.55 && this.weather !== "Tormenta";
+      consider(ssx, ssz, activeSun ? `Destilando agua con sol… (${left} s)` : "Destilador en pausa (necesita luz solar)", "need_tool", { msg: activeSun ? `Quedan ${left} s de destilación solar.` : "El destilador solar solo avanza de día y sin tormenta." });
+    } else {
+      consider(ssx, ssz, "Beber agua del destilador (+50 Sed pura)", "still_drink", null);
+    }
+
+    // Recoger agua de mar en la orilla para evaporarla y obtener sal marina
+    if (this.player.z >= 3.2 && this.player.z <= 11.5 && (this.inventory.seaWater || 0) < 5) {
+      consider(this.player.x, 7.2, "Recoger agua de mar (para sal)", "collect_seawater", null, 5.2);
+    }
+
     // Filtro de agua junto al arroyo (invisible hasta tener todo; luego se construye en 4 etapas visuales)
     const [wfx, wfz] = CONFIG.waterFilterPos;
     if (!this.waterFilterBuilt) {
@@ -3688,6 +4089,9 @@ class NaufragoGame {
           : `Filtro (${this.waterFilterStage + 1}/4): falta ${st.needLabel}`;
         consider(wfx, wfz, lbl, "filter_step", st);
       }
+    } else if ((this.waterFilterTimer || 0) > 0) {
+      const wLeft = Math.ceil(this.waterFilterTimer);
+      consider(wfx, wfz, `Filtrando agua… (${wLeft} s)`, "need_tool", { msg: `El filtro tarda ${wLeft} s en preparar la siguiente toma (2 min reales).` });
     } else {
       consider(wfx, wfz, "Beber agua filtrada (+68 Sed, +8 Salud)", "filter_drink", null);
     }
@@ -3733,6 +4137,8 @@ class NaufragoGame {
         consider(fx, fz, `Asar carne en la fogata (${pct}%)`, "campfire_cook_meat", null);
       } else if ((this.inventory.crab || 0) > 0) {
         consider(fx, fz, `Asar cangrejo en la fogata (${pct}%)`, "campfire_cook_crab", null);
+      } else if ((this.inventory.seaWater || 0) > 0) {
+        consider(fx, fz, `Evaporar agua de mar → Sal (${pct}%)`, "campfire_salt", null);
       } else {
         const lbl = this.inventory.wood >= 1
           ? `Alimentar fogata (+leña · ${pct}%)`
@@ -3783,6 +4189,31 @@ class NaufragoGame {
     return best;
   }
 
+  triggerRescueEnding() {
+    this.flags.rescueDone = true;
+    this.audio.playRadioStatic(2.0);
+    this.audio.playRescueFlare();
+    this.unlockJournal("rescue_ending", true);
+    this.updateConditionsUI();
+    this.scheduleSave(true);
+    // Bengala ascendente visible sobre el campamento oeste antes de mostrar el modal
+    const [rx, rz] = CONFIG.survivorCampPos;
+    this.rescueFlare = { x: rx + 1.66, y: getTerrainHeight(rx, rz) + 2.0, z: rz - 1.24, vy: 11.5, life: 9.0, maxLife: 9.0 };
+    this.showRadioSubtitle("«…copiamos tu baliza en Canal 16. Vemos tu bengala sobre la costa. Rescate en camino…»", 5.5);
+    this.victoryDelayTimer = 4.5;
+  }
+
+  consumeSpearUse() {
+    this.spearDur = (this.spearDur ?? 14) - 1;
+    if (this.spearDur <= 0) {
+      this.inventory.spear = Math.max(0, (this.inventory.spear || 1) - 1);
+      this.spearDur = this.inventory.spear > 0 ? 14 : 0;
+      this.showToast("¡Tu lanza se astilló y se rompió! Fabrica otra.");
+      this.updateHotbarUI();
+      this.scheduleSave(true);
+    }
+  }
+
   thrustSpear() {
     if (this.spearCooldown > 0 || (this.inventory.spear || 0) <= 0) return;
     this.spearCooldown = 0.42;
@@ -3792,6 +4223,28 @@ class NaufragoGame {
 
     const fwdX = -Math.sin(this.player.yaw);
     const fwdZ = -Math.cos(this.player.yaw);
+
+    // 0. Defenderse del tiburón de arrecife (3 golpes para ahuyentarlo)
+    if (this.shark && this.shark.respawnTimer <= 0 && this.shark.hp > 0) {
+      const sdx = this.shark.x - this.player.x;
+      const sdz = this.shark.z - this.player.z;
+      const sdist = Math.hypot(sdx, sdz);
+      if (sdist <= 5.2 && sdist > 0.01 && (sdx * fwdX + sdz * fwdZ) / sdist > 0.55) {
+        this.shark.hp--;
+        this.damageFlash = 0.2;
+        this.audio.playPickup(true);
+        if (this.shark.hp <= 0) {
+          this.shark.respawnTimer = 90;
+          this.inventory.meat = clamp((this.inventory.meat || 0) + 2, 0, 99);
+          this.showToast("¡Ahuyentaste al tiburón de arrecife! (+2 Carne cruda)");
+        } else {
+          this.shark.fleeTimer = 5.5;
+          this.showToast(`Golpeaste al tiburón (${this.shark.hp}/3 restantes). ¡Huye un momento!`);
+        }
+        this.consumeSpearUse();
+        return;
+      }
+    }
 
     // 1. Intentar pescar un pez al frente (hasta 6.2 m)
     for (const fi of this.fishes) {
@@ -3810,6 +4263,7 @@ class NaufragoGame {
           this.inventory.fish = (this.inventory.fish || 0) + 1;
           this.audio.playPickup(true);
           this.showToast(`¡Ensartaste ${fi.name || "un pez"} con la lanza!`);
+          this.consumeSpearUse();
           this.updateHotbarUI();
           this.scheduleSave();
           return;
@@ -3984,23 +4438,7 @@ class NaufragoGame {
         return;
       }
       if (rCount >= 3) {
-        this.flags.rescueDone = true;
-        this.audio.playRadioStatic(2.0);
-        this.audio.playRescueFlare();
-        this.unlockJournal("rescue_ending", true);
-        this.updateConditionsUI();
-        this.scheduleSave(true);
-        // Bengala ascendente visible desde el campamento oeste
-        const [rx, rz] = CONFIG.survivorCampPos;
-        this.rescueFlare = { x: rx + 1.66, y: getTerrainHeight(rx, rz) + 2.0, z: rz - 1.24, vy: 11.5, life: 9.0, maxLife: 9.0 };
-        if (document.pointerLockElement === this.canvas) document.exitPointerLock();
-        this.keys.clear();
-        if (this.dom.victorySummary) {
-          this.dom.victorySummary.textContent = `${this.playerName || "Náufrago"} sobrevivió ${this.day} día(s) y reactivó la radio VHF con las 3 piezas del rescate. El guardacostas respondió en el Canal 16 y se lanzó la bengala de posición.`;
-        }
-        if (this.dom.victoryOverlay) this.dom.victoryOverlay.classList.remove("hidden");
-        this.state = STATES.PAUSED;
-        this.updateClickHint();
+        this.triggerRescueEnding();
         return;
       }
       const missing = [];
@@ -4066,20 +4504,36 @@ class NaufragoGame {
       this.showToast("¡Paravientos listo! La fogata resiste mucho mejor viento y lluvia.");
       this.scheduleSave(true);
     } else if (t.action === "smoker_fish") {
-      if ((this.inventory.fish || 0) < 1) return;
+      if ((this.inventory.fish || 0) < 1 || this.smokerItem) return;
       this.inventory.fish--;
-      this.inventory.smokedFish = clamp((this.inventory.smokedFish || 0) + 1, 0, 99);
+      this.smokerItem = "fish";
+      this.smokerTimer = 120;
       this.audio.playPickup(true);
       this.updateHotbarUI();
-      this.showToast("Pez ahumado listo (no se echa a perder).");
+      this.showToast("Pusiste pescado en el ahumador. Estará listo en 2 min reales.");
       this.scheduleSave(true);
     } else if (t.action === "smoker_meat") {
-      if ((this.inventory.meat || 0) < 1) return;
+      if ((this.inventory.meat || 0) < 1 || this.smokerItem) return;
       this.inventory.meat--;
-      this.inventory.smokedMeat = clamp((this.inventory.smokedMeat || 0) + 1, 0, 99);
+      this.smokerItem = "meat";
+      this.smokerTimer = 120;
       this.audio.playPickup(true);
       this.updateHotbarUI();
-      this.showToast("Carne ahumada lista (no se echa a perder).");
+      this.showToast("Pusiste carne en el ahumador. Estará lista en 2 min reales.");
+      this.scheduleSave(true);
+    } else if (t.action === "smoker_collect") {
+      if (!this.smokerItem || this.smokerTimer > 0) return;
+      if (this.smokerItem === "fish") {
+        this.inventory.smokedFish = clamp((this.inventory.smokedFish || 0) + 1, 0, 99);
+        this.showToast("Recogiste Pez ahumado (no se echa a perder).");
+      } else {
+        this.inventory.smokedMeat = clamp((this.inventory.smokedMeat || 0) + 1, 0, 99);
+        this.showToast("Recogiste Carne ahumada (no se echa a perder).");
+      }
+      this.smokerItem = "";
+      this.smokerTimer = 0;
+      this.audio.playPickup(true);
+      this.updateHotbarUI();
       this.scheduleSave(true);
     } else if (t.action === "garden_plant") {
       if ((this.inventory.wood || 0) < 2 || (this.inventory.fiber || 0) < 2) {
@@ -4118,6 +4572,10 @@ class NaufragoGame {
     } else if (t.action === "need_tool") {
       this.showToast(t.data.msg);
     } else if (t.action === "catch_fish") {
+      if (!this.handHidden && !this.torchLit && (this.inventory.fishingRod || 0) > 0) {
+        this.useFishingRod();
+        return;
+      }
       const fi = t.data;
       fi.caught = true;
       const bonus = fi.species === 3 ? 2 : (fi.species === 2 ? 1 : 1);
@@ -4139,7 +4597,7 @@ class NaufragoGame {
       if (this.cabinStage >= 8) {
         this.cabinBuilt = true;
         this.unlockJournal("shelter");
-        this.showToast("¡Cabaña grande terminada! Ya puedes abrir la puerta y entrar.");
+        this.showToast("¡Cabaña terminada! Adentro puedes armar Ventanas (pared izq.) y Fogón rústico (esquina der.).");
       } else {
         this.showToast(`Cabaña ${this.cabinStage}/8: ${st.label}`);
       }
@@ -4149,17 +4607,61 @@ class NaufragoGame {
       this.cabinDoorOpen = !this.cabinDoorOpen;
       this.audio.playStep();
       this.showToast(this.cabinDoorOpen ? "Puerta abierta." : "Puerta cerrada.");
+    } else if (t.action === "cabin_win_step") {
+      const ws = t.data;
+      if ((this.inventory[ws.need] || 0) < ws.qty || (ws.extra && (this.inventory[ws.extra] || 0) < ws.extraQty)) {
+        this.showToast("Faltan materiales para esta etapa de las ventanas.");
+        return;
+      }
+      this.inventory[ws.need] -= ws.qty;
+      if (ws.extra) this.inventory[ws.extra] -= ws.extraQty;
+      this.cabinWinStage++;
+      this.audio.playPickup(this.cabinWinStage >= 2);
+      this.showToast(this.cabinWinStage >= 2 ? "Ventanas y contraventanas completadas (2/2)." : "Ventanas (1/2): marcos de madera colocados.");
+      this.updateHotbarUI();
+      this.scheduleSave(true);
+    } else if (t.action === "cabin_stove_step") {
+      const ss = t.data;
+      if ((this.inventory[ss.need] || 0) < ss.qty || (ss.extra && (this.inventory[ss.extra] || 0) < ss.extraQty)) {
+        this.showToast("Faltan materiales para esta etapa del fogón de la cabaña.");
+        return;
+      }
+      this.inventory[ss.need] -= ss.qty;
+      if (ss.extra) this.inventory[ss.extra] -= ss.extraQty;
+      this.cabinStoveStage++;
+      if (this.cabinStoveStage >= 3) this.cabinStoveFuel = 100;
+      this.audio.playPickup(this.cabinStoveStage >= 3);
+      this.showToast(this.cabinStoveStage >= 3
+        ? "Fogón rústico listo (3/3). Ya puedes cocinar, hervir y secarte dentro."
+        : `Fogón cabaña (${this.cabinStoveStage}/3): ${ss.label}`);
+      this.updateHotbarUI();
+      this.scheduleSave(true);
+    } else if (t.action === "cabin_stove_refuel") {
+      if ((this.inventory.wood || 0) < 1) {
+        this.showToast("Necesitas 1 Madera para alimentar el fogón de la cabaña.");
+        return;
+      }
+      this.inventory.wood--;
+      this.cabinStoveFuel = clamp((this.cabinStoveFuel || 0) + 60, 0, 100);
+      this.audio.playPickup(false);
+      this.showToast(`Fogón de la cabaña alimentado (${Math.round(this.cabinStoveFuel)}%).`);
+      this.updateHotbarUI();
+      this.scheduleSave(true);
     } else if (t.action === "cabin_sleep") {
-      this.stats.energy = clamp(this.stats.energy + 85, 0, 100);
-      this.stats.hunger = clamp(this.stats.hunger - 9, 0, 100);
-      this.stats.thirst = clamp(this.stats.thirst - 11, 0, 100);
-      this.wetness = Math.max(0, this.wetness - 60);
+      this.stats.energy = 100;
+      this.stats.health = clamp(this.stats.health + 22, 0, 100);
+      this.morale = clamp((this.morale ?? 100) + 28, 0, 100);
+      this.stats.hunger = clamp(this.stats.hunger - 7, 0, 100);
+      this.stats.thirst = clamp(this.stats.thirst - 9, 0, 100);
+      this.wetness = 0;
       this.warmth = 100;
       this.coldTimer = 0;
       this.coldExposure = 0;
+      this.woundTimer = Math.max(0, this.woundTimer - 20);
+      this.stomachSickTimer = Math.max(0, this.stomachSickTimer - 20);
       this.advanceMinutes(360);
       this.audio.playPickup(true);
-      this.showToast("Dormiste 6 horas en la cama de la cabaña. Partida guardada.");
+      this.showToast("Dormiste 6 h en la cama (+100 E, +22 Salud, +28 Moral, seco total).");
       this.scheduleSave(true);
     } else if (t.action === "filter_step") {
       const st = t.data;
@@ -4181,18 +4683,20 @@ class NaufragoGame {
       this.updateHotbarUI();
       this.scheduleSave(true);
     } else if (t.action === "filter_drink") {
+      if ((this.waterFilterTimer || 0) > 0) return;
+      this.waterFilterTimer = 120;
       this.stats.thirst = clamp(this.stats.thirst + 68, 0, 100);
       this.stats.health = clamp(this.stats.health + 8, 0, 100);
       this.audio.playPickup(true);
       this.unlockJournal("filter");
       if (this.stomachSickTimer > 0) {
         this.stomachSickTimer = Math.max(0, this.stomachSickTimer - 18);
-        this.showToast("Agua filtrada segura (+68 Sed, alivia el malestar).");
+        this.showToast("Agua filtrada segura (+68 Sed, alivia el malestar). Próxima toma en 2 min.");
       } else if (this.coldTimer > 0) {
         this.coldTimer = Math.max(0, this.coldTimer - 22);
-        this.showToast("Agua filtrada segura (+68 Sed, ayuda contra el resfriado).");
+        this.showToast("Agua filtrada segura (+68 Sed, ayuda contra el resfriado). Próxima toma en 2 min.");
       } else {
-        this.showToast("Agua limpia filtrada (+68 Sed, +8 Salud).");
+        this.showToast("Agua limpia filtrada (+68 Sed, +8 Salud). Próxima toma en 2 min.");
       }
       this.scheduleSave();
     } else if (t.action === "chop_tree") {
@@ -4205,14 +4709,21 @@ class NaufragoGame {
       if (gotFiber) this.inventory.fiber = clamp((this.inventory.fiber || 0) + 1, 0, 99);
       this.stats.energy = clamp(this.stats.energy - 5, 0, 100);
       this.audio.playStep();
+      this.axeDur = (this.axeDur ?? 18) - 1;
+      let axeNote = "";
+      if (this.axeDur <= 0) {
+        this.inventory.axe = Math.max(0, (this.inventory.axe || 1) - 1);
+        this.axeDur = this.inventory.axe > 0 ? 18 : 0;
+        axeNote = " ¡Tu hacha se rompió!";
+      }
       const bonus = gotFiber ? ", +1 Fibra" : "";
       if (Math.random() < 0.12 && this.woundTimer <= 0) {
         this.woundTimer = 40;
         this.damageFlash = 0.55;
         this.unlockJournal("medicine", true);
-        this.showToast(`+2 Madera, +1 Hoja${bonus}. «Maldición… me corté». Usa una Venda (Inv. I).`);
+        this.showToast(`+2 Madera, +1 Hoja${bonus}. «Maldición… me corté». Usa una Venda (Inv. I).${axeNote}`);
       } else {
-        this.showToast(`Talaste: +2 Madera, +1 Hoja${bonus}.`);
+        this.showToast(`Talaste: +2 Madera, +1 Hoja${bonus}.${axeNote}`);
       }
       this.updateHotbarUI();
       this.scheduleSave();
@@ -4291,6 +4802,49 @@ class NaufragoGame {
       this.showToast("¡Cangrejo asado listo en tu Inventario (I)!");
       this.updateHotbarUI();
       this.scheduleSave(true);
+    } else if (t.action === "campfire_salt") {
+      if ((this.inventory.seaWater || 0) < 1) return;
+      this.inventory.seaWater--;
+      this.inventory.seaSalt = clamp((this.inventory.seaSalt || 0) + 1, 0, 99);
+      this.audio.playCrackle();
+      this.unlockJournal("manual_sal");
+      this.showToast("Evaporaste agua de mar: +1 Sal marina (útil para salar pescado).");
+      this.updateHotbarUI();
+      this.scheduleSave(true);
+    } else if (t.action === "collect_seawater") {
+      if ((this.inventory.seaWater || 0) >= 5) return;
+      this.inventory.seaWater = clamp((this.inventory.seaWater || 0) + 1, 0, 5);
+      this.audio.playShoreWave();
+      this.unlockJournal("manual_sal");
+      this.showToast("+1 Agua de mar. Evapórala al fuego para obtener Sal marina.");
+      this.scheduleSave();
+    } else if (t.action === "still_step") {
+      const st = t.data;
+      if ((this.inventory[st.need] || 0) < st.qty || (this.inventory[st.extra] || 0) < st.extraQty) {
+        this.showToast("Faltan materiales para esta etapa del destilador solar.");
+        return;
+      }
+      this.inventory[st.need] -= st.qty;
+      this.inventory[st.extra] -= st.extraQty;
+      this.solarStillStage++;
+      this.audio.playPickup(this.solarStillStage >= 3);
+      if (this.solarStillStage >= 3) {
+        this.solarStillTimer = 120;
+        this.unlockJournal("manual_destilador");
+        this.showToast("Destilador solar listo (3/3). Condensará agua pura en 2 min de sol.");
+      } else {
+        this.showToast(`Destilador (${this.solarStillStage}/3): ${st.label}`);
+      }
+      this.updateHotbarUI();
+      this.scheduleSave(true);
+    } else if (t.action === "still_drink") {
+      if (this.solarStillTimer > 0) return;
+      this.solarStillTimer = 120;
+      this.stats.thirst = clamp(this.stats.thirst + 50, 0, 100);
+      this.stats.health = clamp(this.stats.health + 6, 0, 100);
+      this.audio.playPickup(true);
+      this.showToast("Bebiste agua destilada pura (+50 Sed, +6 Salud). Siguiente carga en 2 min de sol.");
+      this.scheduleSave();
     } else if (t.action === "campfire_cook_meat") {
       if ((this.inventory.meat || 0) < 1) return;
       this.inventory.meat--;
@@ -4329,61 +4883,18 @@ class NaufragoGame {
       this.updateHotbarUI();
       this.scheduleSave(true);
     } else if (t.action === "rest") {
-      this.stats.energy = clamp(this.stats.energy + 55, 0, 100);
+      this.stats.energy = clamp(this.stats.energy + 45, 0, 100);
+      this.morale = clamp((this.morale ?? 100) + 5, 0, 100);
       this.stats.hunger = clamp(this.stats.hunger - 6, 0, 100);
       this.stats.thirst = clamp(this.stats.thirst - 8, 0, 100);
-      this.wetness = Math.max(0, this.wetness - 40);
-      this.warmth = clamp(this.warmth + 40, 0, 100);
-      this.coldTimer = Math.max(0, this.coldTimer - 28);
+      this.wetness = Math.max(0, this.wetness - 30);
+      this.warmth = clamp(this.warmth + 25, 0, 100);
+      this.coldTimer = Math.max(0, this.coldTimer - 20);
       this.advanceMinutes(240);
       this.audio.playPickup(true);
-      this.showToast("Descansaste 4 horas. Partida guardada.");
+      this.showToast("Descansaste 4 h en el refugio básico (+45 E, +5 Moral). Partida guardada.");
       this.scheduleSave(true);
     }
-  }
-
-  updatePaceUI() {
-    const label = "Ritmo: " + (CONFIG.clockPaceLabels[this.clockPace] || CONFIG.clockPaceLabels.classic);
-    if (this.dom.btnPausePace) this.dom.btnPausePace.textContent = label;
-    if (this.dom.btnCtrlPace) this.dom.btnCtrlPace.textContent = label;
-  }
-
-  toggleClockPace() {
-    this.clockPace = this.clockPace === "classic" ? "extreme" : "classic";
-    try { localStorage.setItem("naufrago_pace_v1", this.clockPace); } catch (_) {}
-    this.updatePaceUI();
-    this.showToast("Ritmo de día cambiado a " + CONFIG.clockPaceLabels[this.clockPace]);
-  }
-
-  waitTwoHours() {
-    if (this.state !== STATES.PLAYING) return;
-    if (this.underwater || this.inWater) {
-      this.showToast("Sal del agua antes de descansar.");
-      return;
-    }
-    const nearFire = Math.hypot(this.player.x - this.campfirePos[0], this.player.z - this.campfirePos[1]) < 4.8;
-    const nearShelter = this.flags.shelterBuilt && Math.hypot(this.player.x - this.shelterPos[0], this.player.z - this.shelterPos[1]) < 4.8;
-    const nearCanopy = this.canopyBuilt && Math.hypot(this.player.x - this.canopyPos[0], this.player.z - this.canopyPos[1]) < 4.8;
-    const nearCabin = this.cabinBuilt && Math.hypot(this.player.x - this.cabinPos[0], this.player.z - this.cabinPos[1]) < 6.0;
-    const nearWestCamp = Math.hypot(this.player.x - CONFIG.survivorCampPos[0], this.player.z - CONFIG.survivorCampPos[1]) < 7.5;
-    if (!nearFire && !nearShelter && !nearCanopy && !nearCabin && !nearWestCamp) {
-      this.showToast("Acércate a una fogata, refugio, toldo o cabaña para esperar 2 h (Q).");
-      return;
-    }
-    this.advanceMinutes(120);
-    if (this.flags.campfireLit && nearFire) this.campfireFuel = clamp(this.campfireFuel - 10, 0, 100);
-    this.stats.energy = clamp(this.stats.energy + (nearCabin || nearShelter ? 22 : 12), 0, 100);
-    this.stats.hunger = clamp(this.stats.hunger - 5, 0, 100);
-    this.stats.thirst = clamp(this.stats.thirst - 7, 0, 100);
-    if (nearFire && this.flags.campfireLit) {
-      this.warmth = clamp(this.warmth + 20, 0, 100);
-      this.wetness = clamp(this.wetness - 22, 0, 100);
-    }
-    this.morale = clamp((this.morale ?? 100) + (nearCabin || nearShelter || (nearFire && this.flags.campfireLit) ? 14 : 6), 0, 100);
-    this.audio.playStep();
-    this.updateHudUI();
-    this.scheduleSave(true);
-    this.showToast("Esperaste 2 h junto al refugio (+Energía, +Moral, -Sed/-Hambre).");
   }
 
   advanceMinutes(delta) {
@@ -4503,24 +5014,105 @@ class NaufragoGame {
       this.rescueFlare.vy = Math.max(0.8, this.rescueFlare.vy - 1.3 * dt);
       if (this.rescueFlare.life <= 0) this.rescueFlare = null;
     }
+    if (this.victoryDelayTimer > 0 && this.state === STATES.PLAYING) {
+      this.victoryDelayTimer -= dt;
+      if (this.victoryDelayTimer <= 0) {
+        this.victoryDelayTimer = 0;
+        if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+        this.keys.clear();
+        if (this.dom.victorySummary) {
+          this.dom.victorySummary.textContent = `${this.playerName || "Náufrago"} sobrevivió ${this.day} día(s) y reactivó la radio VHF con las 3 piezas del rescate. El guardacostas respondió en el Canal 16 y se lanzó la bengala de posición.`;
+        }
+        if (this.dom.victoryOverlay) this.dom.victoryOverlay.classList.remove("hidden");
+        this.state = STATES.PAUSED;
+        this.updateClickHint();
+      }
+    }
+    if (this.state === STATES.PLAYING) {
+      if (this.waterFilterTimer > 0) this.waterFilterTimer = Math.max(0, this.waterFilterTimer - dt);
+      if (this.solarStillStage >= 3 && this.solarStillTimer > 0 && this.nightFactor < 0.55 && this.weather !== "Tormenta") {
+        this.solarStillTimer = Math.max(0, this.solarStillTimer - dt);
+        if (this.solarStillTimer <= 0) {
+          this.audio.playPickup(true);
+          this.showToast("Tu destilador solar en la playa ya condensó agua pura.");
+        }
+      }
+      if (this.smokerItem && this.smokerTimer > 0) {
+        this.smokerTimer = Math.max(0, this.smokerTimer - dt);
+        if (this.smokerTimer <= 0) {
+          this.audio.playPickup(true);
+          this.showToast(`¡Tu ${this.smokerItem === "fish" ? "Pez ahumado" : "Carne ahumada"} está lista en el ahumador!`);
+        }
+      }
+    }
     if (this.handActionTimer > 0) {
       this.handActionTimer = Math.max(0, this.handActionTimer - dt);
       if (this.handActionTimer === 0) this.handActionMode = 0;
     }
     if (this.spearCooldown > 0) this.spearCooldown = Math.max(0, this.spearCooldown - dt);
     if (this.chopCooldown > 0) this.chopCooldown = Math.max(0, this.chopCooldown - dt);
+    if (this.fishingAnim > 0) this.fishingAnim = Math.max(0, this.fishingAnim - dt);
+    if (this.state === STATES.PLAYING && this.fishingState !== "idle") {
+      if (this.handHidden || this.torchLit || (this.inventory.fishingRod || 0) <= 0 || (!this.inWater && this.player.z < -2.0)) {
+        this.fishingState = "idle";
+        this.fishingTimer = 0;
+        this.fishingBiteTimer = 0;
+      } else if (this.fishingState === "waiting") {
+        this.fishingTimer -= dt;
+        if (this.fishingTimer <= 0) {
+          this.fishingState = "bite";
+          this.fishingBiteTimer = 4.2;
+          this.fishingAnim = 0.35;
+          this.audio.playShoreWave();
+          this.showToast("¡PICA! Haz clic izquierdo para tirar.");
+        }
+      } else if (this.fishingState === "bite") {
+        this.fishingBiteTimer -= dt;
+        if (this.fishingBiteTimer <= 0) {
+          this.fishingState = "idle";
+          this.showToast("El pez se soltó… vuelve a lanzar.");
+        }
+      }
+    }
 
     // Temperatura corporal, humedad y afecciones (solo corren jugando, nunca en Pausa/menús)
     if (this.state === STATES.PLAYING) {
-      if (this.torchLit && (this.underwater || this.weather === "Tormenta")) {
-        this.torchLit = false;
-        this.showToast(this.underwater ? "El agua apagó la antorcha." : "La tormenta apagó la antorcha.");
-      }
       const [cabX2, cabZ2] = this.cabinPos;
-      const inCabin = this.cabinBuilt && Math.abs(this.player.x - cabX2) < 2.8 && Math.abs(this.player.z - cabZ2) < 2.5;
+      const inCabin = this.cabinBuilt && Math.abs(this.player.x - cabX2) < 2.85 && Math.abs(this.player.z - cabZ2) < 2.55;
       const inShelter = this.flags.shelterBuilt && Math.hypot(this.player.x - this.shelterPos[0], this.player.z - this.shelterPos[1]) < 1.9;
-      const shelteredNow = inCabin || inShelter;
-      const nearFire = this.flags.campfireLit && Math.hypot(this.player.x - this.campfirePos[0], this.player.z - this.campfirePos[1]) < 6.5;
+      const inCanopy = this.canopyBuilt && Math.abs(this.player.x - this.canopyPos[0]) < 1.95 && Math.abs(this.player.z - this.canopyPos[1]) < 1.85;
+      const shelteredNow = inCabin || inShelter || inCanopy;
+      this.shelteredNow = shelteredNow;
+      const stoveLit = this.cabinBuilt && this.cabinStoveStage >= 3 && (this.cabinStoveFuel || 0) > 0;
+      if (stoveLit) {
+        this.cabinStoveFuel = Math.max(0, this.cabinStoveFuel - 0.22 * dt);
+        if (this.cabinStoveFuel <= 0) {
+          this.showToast("El fogón de la cabaña se apagó. Aliméntalo con 1 Madera.");
+        }
+      }
+      const nearFire = (inCabin && stoveLit) || (this.flags.campfireLit && Math.hypot(this.player.x - this.campfirePos[0], this.player.z - this.campfirePos[1]) < 6.5);
+
+      if (this.torchLit) {
+        if (this.underwater || ((this.weather === "Tormenta" || this.weather === "Lluvia") && !shelteredNow)) {
+          this.torchLit = false;
+          this.showToast(this.underwater ? "El agua apagó la antorcha." : (this.weather === "Tormenta" ? "La tormenta apagó la antorcha." : "La lluvia apagó la antorcha."));
+        } else {
+          this.torchFuel = Math.max(0, (this.torchFuel ?? 100) - (CONFIG.torchBurnRate || 0.42) * dt);
+          if (this.torchFuel <= 20 && this.torchFuel > 0 && !this.torchLowWarned) {
+            this.torchLowWarned = true;
+            this.showToast("La llama de la antorcha flaquea…");
+          }
+          if (this.torchFuel <= 0) {
+            this.torchLit = false;
+            this.torchLowWarned = false;
+            this.inventory.torch = Math.max(0, (this.inventory.torch || 1) - 1);
+            this.torchFuel = this.inventory.torch > 0 ? 100 : 0;
+            this.updateHotbarUI();
+            this.scheduleSave(true);
+            this.showToast("La antorcha se consumió. Haz otra en la fogata o el fogón.");
+          }
+        }
+      }
 
       if (this.inWater) {
         this.wetness = clamp(this.wetness + 26 * dt, 0, 100);
@@ -4568,8 +5160,10 @@ class NaufragoGame {
       this.updateConditionsUI();
 
       const isColdCond = this.nightFactor > 0.45 || this.weather === "Lluvia" || this.weather === "Tormenta" || this.inWater || this.wetness > 50;
-      if (nearFire || this.torchLit || inCabin) {
+      if (nearFire || this.torchLit) {
         this.warmth = clamp(this.warmth + 11.0 * dt, 0, 100);
+      } else if (inCabin) {
+        this.warmth = clamp(this.warmth + 2.5 * dt, 0, 100);
       } else if (isColdCond) {
         const wetMult = 1 + (this.wetness / 100) * 0.9;
         const rate = (this.weather === "Tormenta" ? 2.4 : (this.inWater ? 1.8 : 1.15)) * wetMult;
@@ -4614,9 +5208,11 @@ class NaufragoGame {
           const tdx = CONFIG.tribeTotemPos[0] - this.player.x;
           const tdz = CONFIG.tribeTotemPos[1] - this.player.z;
           const tDist = Math.hypot(tdx, tdz);
-          const nearEast = tDist < 120 ? 1.25 : 0.6;
+          const hasTx = this.flags.hasTransmitter && !this.flags.rescueDone;
+          const nearEast = (tDist < 120 ? 1.25 : 0.6) * (hasTx ? 1.25 : 1.0);
           const tPan = (tdx * Math.cos(this.player.yaw) - tdz * Math.sin(this.player.yaw)) / (tDist || 1);
-          this.drumTimer = tDist < 95 ? (9 + Math.random() * 7) : (18 + Math.random() * 14);
+          const baseCd = tDist < 95 ? (9 + Math.random() * 7) : (18 + Math.random() * 14);
+          this.drumTimer = hasTx ? baseCd * 0.68 : baseCd;
           this.audio.playDistantDrum(nearEast, tPan);
         }
       }
@@ -4727,158 +5323,15 @@ class NaufragoGame {
       if (c.x > 64) c.x = -64;
     }
 
-    // Cangrejos en la orilla (caminan de lado, huyen y pellizcan si los acorralas)
-    for (const cr of this.crabs) {
-      if (cr.alive === false) continue;
-      if (cr.pinchCd > 0) cr.pinchCd -= dt;
-      const dx = cr.x - this.player.x;
-      const dz = cr.z - this.player.z;
-      const dist = Math.hypot(dx, dz);
-      if (this.state === STATES.PLAYING && dist < 0.95 && (cr.pinchCd || 0) <= 0) {
-        cr.pinchCd = 2.0;
-        this.stats.health = clamp(this.stats.health - 3, 0, 100);
-        this.damageFlash = 0.85;
-        this.audio.playHurt();
-        this.showToast("¡Un cangrejo te pellizcó! (-3 Salud)");
-      }
-      if (dist < 4.5 && dist > 0.01) {
-        cr.dir = dx >= 0 ? 1 : -1;
-        cr.x = clamp(cr.x + cr.dir * cr.speed * 2.1 * dt, -46, 46);
-      } else {
-        if (Math.abs(cr.x - cr.baseX) > 4.2) {
-          cr.dir = cr.x > cr.baseX ? -1 : 1;
-        }
-        cr.x = clamp(cr.x + cr.dir * cr.speed * 0.55 * dt, -46, 46);
-      }
-    }
-
-    // Jabalíes de la selva (patrullan; embisten si te acercas pegado)
-    for (const bo of (this.boars || [])) {
-      if (!bo.alive) continue;
-      if (bo.hitCd > 0) bo.hitCd -= dt;
-      const dx = this.player.x - bo.x;
-      const dz = this.player.z - bo.z;
-      const dist = Math.hypot(dx, dz);
-      if (this.state === STATES.PLAYING && dist < 1.8 && bo.hitCd <= 0) {
-        bo.hitCd = 2.1;
-        this.stats.health = clamp(this.stats.health - 8, 0, 100);
-        this.damageFlash = 0.9;
-        this.audio.playHurt();
-        this.showToast("¡Un jabalí te embistió! (-8 Salud)");
-      } else if (dist < 14 && dist > 1.9) {
-        bo.angle = Math.atan2(-dx, -dz);
-        bo.x = clamp(bo.x + Math.sin(bo.angle) * bo.speed * 0.92 * dt, bo.baseX - 28, bo.baseX + 28);
-        bo.z = clamp(bo.z + Math.cos(bo.angle) * bo.speed * 0.92 * dt, bo.baseZ - 28, bo.baseZ + 28);
-      } else {
-        bo.angle += Math.sin(this.simTime * 0.4 + bo.baseX) * 0.45 * dt;
-        bo.x = clamp(bo.x + Math.sin(bo.angle) * bo.speed * 0.45 * dt, bo.baseX - 18, bo.baseX + 18);
-        bo.z = clamp(bo.z + Math.cos(bo.angle) * bo.speed * 0.45 * dt, bo.baseZ - 18, bo.baseZ + 18);
-      }
-    }
-
-    // Tortugas de la playa (caminan lento)
-    for (const tu of (this.turtles || [])) {
-      if (!tu.alive) continue;
-      if (Math.abs(tu.x - tu.baseX) > 12) tu.dir = tu.x > tu.baseX ? -1 : 1;
-      tu.x = clamp(tu.x + tu.dir * tu.speed * dt, -280, 280);
-    }
-
-    // Iguanas tropicales (toman el sol y escapan rápido si te acercas)
-    for (const ig of (this.iguanas || [])) {
-      if (!ig.alive) continue;
-      const dx = ig.x - this.player.x;
-      const dz = ig.z - this.player.z;
-      const dist = Math.hypot(dx, dz);
-      if (dist < 6.2 && dist > 0.01) {
-        ig.angle = Math.atan2(dx, dz);
-        ig.x = clamp(ig.x + Math.sin(ig.angle) * ig.speed * dt, ig.baseX - 24, ig.baseX + 24);
-        ig.z = clamp(ig.z + Math.cos(ig.angle) * ig.speed * dt, ig.baseZ - 24, ig.baseZ + 24);
-      } else {
-        ig.angle += Math.sin(this.simTime * 0.5 + ig.baseX) * 0.3 * dt;
-      }
-    }
-
-    // Monos tropicales (saltan en grupo, chillan como alarma orgánica ante jabalíes/acechador y tiran fruta)
-    for (const mk of (this.monkeys || [])) {
-      if (mk.callCd > 0) mk.callCd -= dt;
-      mk.hopPhase += dt * 4.2;
-      const dx = mk.x - this.player.x;
-      const dz = mk.z - this.player.z;
-      const dist = Math.hypot(dx, dz);
-      // Alarma orgánica si un jabalí o acechador ronda cerca del mono
-      if (this.state === STATES.PLAYING && mk.callCd <= 0 && !this.underwater && dist < 42) {
-        const boarNear = (this.boars || []).some((b) => b.alive && Math.hypot(b.x - mk.x, b.z - mk.z) < 11);
-        const stalkerNear = (this.stalkers || []).some((s) => s.active && Math.hypot(s.x - mk.x, s.z - mk.z) < 16);
-        if (boarNear || stalkerNear) {
-          mk.callCd = 18 + Math.random() * 12;
-          const pan = (dx * Math.cos(this.player.yaw) - dz * Math.sin(this.player.yaw)) / (dist || 1);
-          this.audio.playMonkeyCall(pan);
-        }
-      }
-      if (dist < 8.5 && dist > 0.01) {
-        mk.angle = Math.atan2(dx, dz);
-        mk.x = clamp(mk.x + Math.sin(mk.angle) * 3.4 * dt, mk.baseX - 28, mk.baseX + 28);
-        mk.z = clamp(mk.z + Math.cos(mk.angle) * 3.4 * dt, mk.baseZ - 28, mk.baseZ + 28);
-        if (this.state === STATES.PLAYING && mk.callCd <= 0 && !this.underwater) {
-          mk.callCd = 14 + Math.random() * 10;
-          const pan = (dx * Math.cos(this.player.yaw) - dz * Math.sin(this.player.yaw)) / dist;
-          this.audio.playMonkeyCall(pan);
-          if (!mk.dropDone && Math.random() < 0.45) {
-            mk.dropDone = true;
-            this.pickups.push({
-              id: `mkdrop_${Math.floor(mk.baseX)}_${Math.floor(mk.baseZ)}`,
-              type: Math.random() < 0.55 ? "coco" : "leaf",
-              x: mk.x,
-              z: mk.z,
-              rot: Math.random() * Math.PI * 2,
-              collected: false
-            });
-            this.showToast("¡Un mono salió corriendo y tiró un recurso!");
-          }
-        }
-      } else {
-        mk.angle += Math.sin(this.simTime * 0.7 + mk.baseZ) * 0.6 * dt;
-        mk.x = clamp(mk.x + Math.sin(mk.angle) * 0.9 * dt, mk.baseX - 10, mk.baseX + 10);
-        mk.z = clamp(mk.z + Math.cos(mk.angle) * 0.9 * dt, mk.baseZ - 10, mk.baseZ + 10);
-      }
-    }
-
-    // Serpientes tropicales nocturnas (salen al caer la tarde/noche; huyen de antorcha)
-    if (this.nightFactor > 0.4) {
-      for (const sn of (this.snakes || [])) {
-        if (sn.biteCd > 0) sn.biteCd -= dt;
-        const dx = this.player.x - sn.x;
-        const dz = this.player.z - sn.z;
-        const dist = Math.hypot(dx, dz);
-        if (this.state === STATES.PLAYING && !this.torchLit && dist < 1.0 && sn.biteCd <= 0) {
-          sn.biteCd = 3.0;
-          this.stats.health = clamp(this.stats.health - 5, 0, 100);
-          if (Math.random() < 0.25 && this.woundTimer <= 0) this.woundTimer = 32;
-          this.damageFlash = 0.85;
-          this.audio.playHurt();
-          this.showToast("¡Una serpiente te mordió en la oscuridad! Lleva una antorcha (T).");
-        } else if (this.torchLit && dist < 6) {
-          sn.angle = Math.atan2(-dx, -dz);
-          sn.x = clamp(sn.x + Math.sin(sn.angle) * 1.6 * dt, sn.baseX - 10, sn.baseX + 10);
-          sn.z = clamp(sn.z + Math.cos(sn.angle) * 1.6 * dt, sn.baseZ - 10, sn.baseZ + 10);
-        }
-      }
-    }
-
-    // Peces en el arrecife (nadan en círculo)
-    for (const fi of this.fishes) {
-      if (fi.caught) continue;
-      fi.angle += fi.speed * dt;
-      fi.x = fi.cx + Math.cos(fi.angle) * fi.r;
-      fi.z = fi.cz + Math.sin(fi.angle) * (fi.r * 0.72);
-    }
+    // Fauna e IA extraídas a js/fauna.js (tiburón, cangrejos, jabalíes, tortugas, iguanas, monos, serpientes, peces)
+    updateFaunaAI(this, dt);
 
     // Animación suave de la puerta abatible de la cabaña
     const targetDoor = this.cabinDoorOpen ? -1.42 : 0;
     this.cabinDoorAngle = lerp(this.cabinDoorAngle, targetDoor, clamp(dt * 7, 0, 1));
 
     // Humo real saliendo de la chimenea de la cabaña
-    if (this.cabinBuilt) {
+    if (this.cabinBuilt && this.cabinStoveStage >= 3 && (this.cabinStoveFuel || 0) > 0) {
       this.chimneySmokeTimer += dt;
       if (this.chimneySmokeTimer >= 0.24) {
         this.chimneySmokeTimer = 0;
@@ -5086,7 +5539,8 @@ class NaufragoGame {
     const isRaining = this.weather === "Lluvia" || this.weather === "Tormenta";
     const inCabinRoof = this.cabinBuilt && Math.abs(this.player.x - this.cabinPos[0]) < 2.9 && Math.abs(this.player.z - this.cabinPos[1]) < 2.6;
     const inShelterRoof = this.flags.shelterBuilt && Math.hypot(this.player.x - this.shelterPos[0], this.player.z - this.shelterPos[1]) < 1.9;
-    const underRoof = inCabinRoof || inShelterRoof;
+    const inCanopyRoof = this.canopyBuilt && Math.abs(this.player.x - this.canopyPos[0]) < 1.95 && Math.abs(this.player.z - this.canopyPos[1]) < 1.85;
+    const underRoof = inCabinRoof || inShelterRoof || inCanopyRoof;
     const baseStorm = this.weather === "Tormenta" ? 0.26 : (this.weather === "Lluvia" ? 0.12 : 0);
     this.audio.setStormLevel(underRoof ? baseStorm * 0.38 : baseStorm);
     this.audio.setRoofRainLevel(isRaining && underRoof ? (this.weather === "Tormenta" ? 0.28 : 0.16) : 0);
@@ -5094,7 +5548,7 @@ class NaufragoGame {
     // Viento dinámico según altitud de montaña, noche y clima
     const groundAlt = this.inWater ? 0 : getTerrainHeight(this.player.x, this.player.z);
     const altWind = clamp((groundAlt - 1.2) / 9.0, 0, 1) * 0.16;
-    const weatherWind = this.weather === "Tormenta" ? 0.14 : (this.weather === "Lluvia" ? 0.07 : (this.weather === "Nublado" ? 0.04 : 0.02));
+    const weatherWind = this.weather === "Tormenta" ? 0.14 : (this.weather === "Viento fuerte" ? 0.16 : (this.weather === "Lluvia" ? 0.07 : (this.weather === "Nublado" ? 0.04 : 0.02)));
     this.audio.setWindLevel((underRoof ? 0.35 : 1.0) * (altWind + weatherWind + this.nightFactor * 0.03));
 
     // Olas rompiendo en la orilla (más fuerte cerca del borde del agua)
@@ -5124,6 +5578,9 @@ class NaufragoGame {
         if (this.weather === "Lluvia" && this.fireRainWarnTimer <= 0) {
           this.fireRainWarnTimer = 14;
           this.showToast("La lluvia está debilitando la fogata…");
+        } else if (this.weather === "Viento fuerte" && this.fireRainWarnTimer <= 0) {
+          this.fireRainWarnTimer = 16;
+          this.showToast(this.windbreakBuilt ? "El viento fuerte roe el fuego (el paravientos lo protege)." : "El viento fuerte está debilitando la fogata…");
         }
         this.campfireFuel = clamp(this.campfireFuel - decay * dt, 0, 100);
         if (this.campfireFuel <= 0) {
@@ -5145,9 +5602,11 @@ class NaufragoGame {
 
     // Compostura / Moral (baja en oscuridad, lluvia sin techo, enfermedad o tensión; sube con fuego y refugio)
     let moraleDelta = 0;
-    const nearSafeFire = this.flags.campfireLit && fireDist < 7.5;
+    const nearCabinStoveLit = this.cabinBuilt && this.cabinStoveStage >= 3 && (this.cabinStoveFuel || 0) > 0 && Math.abs(this.player.x - this.cabinPos[0]) < 3.5 && Math.abs(this.player.z - this.cabinPos[1]) < 3.2;
+    const nearSafeFire = (this.flags.campfireLit && fireDist < 7.5) || nearCabinStoveLit;
     const nearDryRoof = (this.cabinBuilt && Math.abs(this.player.x - this.cabinPos[0]) < 3.0 && Math.abs(this.player.z - this.cabinPos[1]) < 2.7)
-      || (this.flags.shelterBuilt && Math.hypot(this.player.x - this.shelterPos[0], this.player.z - this.shelterPos[1]) < 2.2);
+      || (this.flags.shelterBuilt && Math.hypot(this.player.x - this.shelterPos[0], this.player.z - this.shelterPos[1]) < 2.2)
+      || (this.canopyBuilt && Math.abs(this.player.x - this.canopyPos[0]) < 1.95 && Math.abs(this.player.z - this.canopyPos[1]) < 1.85);
     if (nearSafeFire || nearDryRoof) moraleDelta += 1.4;
     if (this.nightFactor > 0.65 && !this.torchLit && !nearSafeFire) moraleDelta -= 0.7;
     if ((this.weather === "Lluvia" || this.weather === "Tormenta") && !nearDryRoof) moraleDelta -= 0.55;
@@ -5200,14 +5659,12 @@ class NaufragoGame {
       this.dom.damageVignette.style.opacity = vAlpha.toFixed(2);
     }
 
-    // Hora del día y degradación vital (ritmo configurable: Clásico ~18 min / Extremo ~28 min)
-    const paceRate = (CONFIG.clockPaceRates && CONFIG.clockPaceRates[this.clockPace]) || CONFIG.minutesPerRealSec;
-    this.advanceMinutes(paceRate * dt);
-    const inCanopyShade = this.canopyBuilt && Math.hypot(this.player.x - this.canopyPos[0], this.player.z - this.canopyPos[1]) < 2.3;
+    // Hora del día y degradación vital (día completo fijo en ~30 min reales)
+    this.advanceMinutes(CONFIG.minutesPerRealSec * dt);
     const hatFactor = (this.inventory.palmHat || 0) > 0 ? 0.5 : 1.0;
     const moraleEnergyMult = (this.morale ?? 100) < 30 ? 1.2 : 1.0;
-    const heatMult = (this.weather === "Calor extremo" && !inCanopyShade && !this.inWater) ? (1 + 0.6 * hatFactor) : 1.0;
-    const heatEnergyMult = ((this.weather === "Calor extremo" && !inCanopyShade && !this.inWater) ? (1 + 0.35 * hatFactor) : 1.0) * moraleEnergyMult;
+    const heatMult = (this.weather === "Calor extremo" && !this.shelteredNow && !this.inWater) ? (1 + 0.6 * hatFactor) : 1.0;
+    const heatEnergyMult = ((this.weather === "Calor extremo" && !this.shelteredNow && !this.inWater) ? (1 + 0.35 * hatFactor) : 1.0) * moraleEnergyMult;
     this.stats.thirst = clamp(this.stats.thirst - CONFIG.vitalsDecay.thirst * heatMult * dt, 0, 100);
     this.stats.hunger = clamp(this.stats.hunger - CONFIG.vitalsDecay.hunger * dt, 0, 100);
     this.stats.energy = clamp(this.stats.energy - CONFIG.vitalsDecay.energy * heatEnergyMult * dt, 0, 100);
@@ -5231,6 +5688,11 @@ class NaufragoGame {
     }
     if (this.stats.health <= 0) {
       this.state = STATES.GAMEOVER;
+      this.fishingState = "idle";
+      this.fishingTimer = 0;
+      this.fishingBiteTimer = 0;
+      this.fishingAnim = 0;
+      this.victoryDelayTimer = 0;
       if (document.pointerLockElement === this.canvas) document.exitPointerLock();
       this.adminOpen = false;
       if (this.dom.adminPanel) this.dom.adminPanel.classList.add("hidden");
@@ -5249,6 +5711,7 @@ class NaufragoGame {
       const prefix = isHold ? "" : (this.touchMode ? "" : "[E] ");
       this.dom.prompt.textContent = prefix + this.activeTarget.label;
       this.dom.prompt.classList.remove("hidden");
+      this.dom.btnTouchAction.textContent = this.fishingState === "bite" ? "Tirar" : (this.fishingState === "waiting" ? "Recoger" : "E");
       this.dom.btnTouchAction.classList.remove("hidden");
 
       if (isHold && this.holdingAction) {
@@ -5277,8 +5740,18 @@ class NaufragoGame {
     } else {
       this.holdProgress = 0;
       this.dom.holdProgress.classList.add("hidden");
-      this.dom.prompt.classList.add("hidden");
-      this.dom.btnTouchAction.classList.add("hidden");
+      if (this.fishingState === "waiting" || this.fishingState === "bite") {
+        this.dom.prompt.textContent = this.fishingState === "bite"
+          ? "¡PICA! Haz clic izq. o toca Tirar"
+          : "Esperando picada… (clic izq. o toca para recoger)";
+        this.dom.prompt.classList.remove("hidden");
+        this.dom.btnTouchAction.textContent = this.fishingState === "bite" ? "Tirar" : "Recoger";
+        this.dom.btnTouchAction.classList.remove("hidden");
+      } else {
+        this.dom.prompt.classList.add("hidden");
+        this.dom.btnTouchAction.textContent = "E";
+        this.dom.btnTouchAction.classList.add("hidden");
+      }
     }
 
     // Estado de natación / buceo y oxígeno (sincronizado con marea ±0.32 m) + fog of war del mapa
@@ -5602,11 +6075,18 @@ class NaufragoGame {
     gl.drawArrays(gl.TRIANGLES, 0, this.meshes.world.vertexCount);
     this.trisDrawn += this.meshes.world.triCount;
 
-    // Vegetación extra densa solo en Normal / Alto / Ultra alto
-    if (q.shadows > 0.01) {
-      this.bindLitMesh(this.meshes.foliageExtra);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.foliageExtra.vertexCount);
-      this.trisDrawn += this.meshes.foliageExtra.triCount;
+    // Vegetación extra densa sectorizada (4×2) con culling espacial por distancia/vista
+    if (q.shadows > 0.01 && this.meshes.foliageExtraSectors) {
+      for (const sec of this.meshes.foliageExtraSectors) {
+        const sdx = sec.cx - camX;
+        const sdz = sec.cz - camZ;
+        const sdist = Math.hypot(sdx, sdz);
+        if (sdist > 250) continue;
+        if (sdist > 115 && (sdx * this.camFwdVec[0] + sdz * this.camFwdVec[2]) < -75) continue;
+        this.bindLitMesh(sec.mesh);
+        gl.drawArrays(gl.TRIANGLES, 0, sec.mesh.vertexCount);
+        this.trisDrawn += sec.mesh.triCount;
+      }
     }
 
     // Arroyo de agua dulce (estático, sin parpadeo ni z-fighting)
@@ -5644,6 +6124,14 @@ class NaufragoGame {
       gl.drawArrays(gl.TRIANGLES, 0, m.vertexCount);
       this.trisDrawn += m.triCount;
     }
+    if (this.meshes.solarStillStages) {
+      for (let i = 0; i < Math.min(this.solarStillStage || 0, this.meshes.solarStillStages.length); i++) {
+        const sm = this.meshes.solarStillStages[i];
+        this.bindLitMesh(sm);
+        gl.drawArrays(gl.TRIANGLES, 0, sm.vertexCount);
+        this.trisDrawn += sm.triCount;
+      }
+    }
 
     // Guía + 8 etapas visuales de la cabaña grande (trasladada si se colocó en otro sitio)
     const cdx = this.cabinPos[0] - CONFIG.cabinPos[0];
@@ -5673,6 +6161,28 @@ class NaufragoGame {
       this.bindLitMesh(this.meshes.cabinDoor);
       gl.drawArrays(gl.TRIANGLES, 0, this.meshes.cabinDoor.vertexCount);
       this.trisDrawn += this.meshes.cabinDoor.triCount;
+      const [ox, oz] = CONFIG.cabinPos;
+      if (this.cabinWinStage > 0 || this.cabinStoveStage > 0) {
+        mat4SetTRS(this.modelMat, cabX - ox, cabY - getTerrainHeight(ox, oz), cabZ - oz, 1, 1, 1, 0);
+        gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
+        for (let i = 0; i < Math.min(this.cabinWinStage || 0, this.meshes.cabinWinStages.length); i++) {
+          const wm = this.meshes.cabinWinStages[i];
+          this.bindLitMesh(wm);
+          gl.drawArrays(gl.TRIANGLES, 0, wm.vertexCount);
+          this.trisDrawn += wm.triCount;
+        }
+        for (let i = 0; i < Math.min(this.cabinStoveStage || 0, this.meshes.cabinStoveStages.length); i++) {
+          const sm = this.meshes.cabinStoveStages[i];
+          this.bindLitMesh(sm);
+          gl.drawArrays(gl.TRIANGLES, 0, sm.vertexCount);
+          this.trisDrawn += sm.triCount;
+        }
+        if (this.cabinStoveStage >= 3 && (this.cabinStoveFuel || 0) > 0 && this.meshes.cabinStoveEmbers) {
+          this.bindLitMesh(this.meshes.cabinStoveEmbers);
+          gl.drawArrays(gl.TRIANGLES, 0, this.meshes.cabinStoveEmbers.vertexCount);
+          this.trisDrawn += this.meshes.cabinStoveEmbers.triCount;
+        }
+      }
       gl.uniformMatrix4fv(this.locLit.uModel, false, this.identityMat);
     }
 
@@ -5862,6 +6372,16 @@ class NaufragoGame {
       gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
       gl.drawArrays(gl.TRIANGLES, 0, this.meshes.turtle.vertexCount);
       this.trisDrawn += this.meshes.turtle.triCount;
+    }
+
+    // Tiburón de arrecife patrullando junto a la batería hundida
+    if (this.shark && this.shark.respawnTimer <= 0 && this.meshes.shark && Math.hypot(this.shark.x - camX, this.shark.z - camZ) < 110) {
+      const shY = -0.35 + Math.sin(this.simTime * 2.2) * 0.08;
+      this.bindLitMesh(this.meshes.shark);
+      mat4SetTRS(this.modelMat, this.shark.x, shY, this.shark.z, 1, 1, 1, -this.shark.angle);
+      gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
+      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.shark.vertexCount);
+      this.trisDrawn += this.meshes.shark.triCount;
     }
 
     // Iguanas tropicales
@@ -6306,8 +6826,8 @@ class NaufragoGame {
       gl.drawArrays(gl.POINTS, 0, this.meshes.fireflies.vertexCount);
     }
 
-    // Lluvia dinámica ligera (gl.LINES)
-    if (this.weather === "Lluvia" || this.weather === "Tormenta") {
+    // Lluvia dinámica ligera (gl.LINES — se oculta bajo techo seco: cabaña, toldo o refugio)
+    if ((this.weather === "Lluvia" || this.weather === "Tormenta") && !this.shelteredNow) {
       gl.useProgram(this.progStars);
       const dropY = -((this.simTime * 16) % 10);
       mat4SetTRS(this.modelMat, camX, camY - 2 + dropY, camZ, 1, 1, 1, 0);
@@ -6395,16 +6915,21 @@ class NaufragoGame {
         this.bindFlatMesh(this.meshes.torchTip);
         gl.drawArrays(gl.TRIANGLES, 0, this.meshes.torchTip.vertexCount);
       } else if ((this.inventory.fishingRod || 0) > 0 && (this.inWater || this.player.z > 0.5 || (this.inventory.spear || 0) <= 0)) {
+        const castSwing = this.fishingAnim > 0 ? Math.sin(this.fishingAnim * Math.PI * 2.2) * 0.24 : 0;
+        const waitDip = this.fishingState === "waiting" ? -0.06 + Math.sin(this.simTime * 2.1) * 0.015 : 0;
+        const biteShake = this.fishingState === "bite" ? Math.sin(this.simTime * 28) * 0.06 : 0;
+        const rodTilt = 0.08 + actRot * 0.8 + castSwing + (this.fishingState === "waiting" ? 0.14 : 0) + biteShake;
         gl.uniform1f(this.locFlat.uTint, 0.94);
-        mat4SetTRS(this.modelMat, 0.34 + bobX + actX, -0.24 + bobY + actY, -1.02 + actZ, 1, 1, 1, 0.08 + actRot * 0.8);
+        mat4SetTRS(this.modelMat, 0.34 + bobX + actX, -0.24 + bobY + actY + waitDip + biteShake * 0.4, -1.02 + actZ - (this.fishingState === "waiting" ? 0.06 : 0), 1, 1, 1, rodTilt);
         gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
         this.bindFlatMesh(this.meshes.rodStick);
         gl.drawArrays(gl.TRIANGLES, 0, this.meshes.rodStick.vertexCount);
-        mat4SetTRS(this.modelMat, 0.31 + bobX + actX, -0.29 + bobY + actY, -0.74 + actZ, 1, 1, 1, 0.08 + actRot * 0.8);
+        mat4SetTRS(this.modelMat, 0.31 + bobX + actX, -0.29 + bobY + actY + waitDip, -0.74 + actZ, 1, 1, 1, rodTilt);
         gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
         this.bindFlatMesh(this.meshes.rodReel);
         gl.drawArrays(gl.TRIANGLES, 0, this.meshes.rodReel.vertexCount);
-        mat4SetTRS(this.modelMat, 0.4 + bobX + actX, -0.45 + bobY + actY, -1.68 + actZ, 1, 1, 1, 0);
+        const lineLenScale = this.fishingState === "waiting" ? 1.55 : (this.fishingState === "bite" ? 1.75 : 1.0);
+        mat4SetTRS(this.modelMat, 0.4 + bobX + actX, -0.45 + bobY + actY + waitDip + biteShake * 0.5, -1.68 + actZ - (this.fishingState === "waiting" ? 0.18 : 0), 1, lineLenScale, 1, biteShake * 0.5);
         gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
         this.bindFlatMesh(this.meshes.rodLine);
         gl.drawArrays(gl.TRIANGLES, 0, this.meshes.rodLine.vertexCount);

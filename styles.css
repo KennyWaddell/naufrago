@@ -223,7 +223,9 @@ html, body {
   border: 1px solid var(--accent-warm);
   border-radius: 10px;
   padding: 8px;
-  width: 190px;
+  width: 204px;
+  max-height: 72dvh;
+  overflow-y: auto;
 }
 
 .admin-title {
@@ -256,6 +258,7 @@ html, body {
   position: absolute;
   top: calc(10px + var(--safe-t));
   left: calc(10px + var(--safe-l));
+  z-index: 8;
   padding: 8px 11px;
   width: min(230px, 52vw);
 }
@@ -327,16 +330,29 @@ html, body {
 }
 
 /* Superior derecha */
-.hud-top-right {
+.hud-top-right-wrap {
   position: absolute;
   top: calc(10px + var(--safe-t));
   right: calc(10px + var(--safe-r));
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  pointer-events: none;
+  max-width: 68vw;
+}
+
+.hud-top-right {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
   pointer-events: auto;
-  max-width: 44vw;
+}
+
+.hud-touch-only {
+  display: none;
 }
 
 .hud-btn {
@@ -364,15 +380,13 @@ html, body {
 }
 
 .debug-panel {
-  position: absolute;
-  top: calc(48px + var(--safe-t));
-  right: calc(10px + var(--safe-r));
   padding: 4px 8px;
   font-size: 0.7rem;
   font-variant-numeric: tabular-nums;
   background: rgba(0, 0, 0, 0.6);
   border-radius: 6px;
   color: #a9f5b8;
+  pointer-events: none;
 }
 
 /* Centro: mira, prompt y toast */
@@ -383,8 +397,8 @@ html, body {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.88);
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35);
+  background: rgba(255, 255, 255, 0.45);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.22);
   transform: translate(-50%, -50%);
 }
 
@@ -458,6 +472,7 @@ html, body {
   bottom: calc(10px + var(--safe-b));
   left: 50%;
   transform: translateX(-50%);
+  z-index: 7;
   display: flex;
   gap: 6px;
   pointer-events: auto;
@@ -516,16 +531,20 @@ html, body {
 .touch-controls {
   position: absolute;
   inset: 0;
+  z-index: 6;
   pointer-events: none;
+  touch-action: none;
 }
 
 .joystick-zone {
   position: absolute;
   bottom: calc(14px + var(--safe-b));
   left: calc(14px + var(--safe-l));
+  z-index: 9;
   width: 112px;
   height: 112px;
   pointer-events: auto;
+  touch-action: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -535,8 +554,8 @@ html, body {
   width: 96px;
   height: 96px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.34);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -546,7 +565,7 @@ html, body {
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.62);
   transform: translate(0, 0);
 }
 
@@ -554,15 +573,18 @@ html, body {
   position: absolute;
   top: 64px;
   right: 0;
-  bottom: 80px;
-  left: 42%;
+  bottom: 76px;
+  left: 34%;
+  z-index: 5;
   pointer-events: auto;
+  touch-action: none;
 }
 
 .touch-action-btn {
   position: absolute;
   right: calc(18px + var(--safe-r));
-  bottom: calc(86px + var(--safe-b));
+  bottom: calc(74px + var(--safe-b));
+  z-index: 9;
   width: 60px;
   height: 60px;
   border-radius: 50%;
@@ -572,7 +594,36 @@ html, body {
   font-size: 1rem;
   font-weight: 800;
   pointer-events: auto;
+  touch-action: none;
   cursor: pointer;
+}
+
+/* Aviso de orientación horizontal en móvil */
+.rotate-overlay {
+  display: none;
+  z-index: 60;
+}
+
+.rotate-box {
+  max-width: 360px;
+}
+
+.rotate-icon {
+  color: var(--text-main);
+  margin: 0 auto 10px;
+  display: block;
+}
+
+.rotate-title {
+  font-size: 1.3rem;
+  letter-spacing: 0.04em;
+  margin-bottom: 10px;
+}
+
+@media (pointer: coarse) and (orientation: portrait) {
+  .rotate-overlay:not(.dismissed) {
+    display: flex;
+  }
 }
 
 /* Modal Pausa */
@@ -681,26 +732,28 @@ html, body {
 
 .inv-keys-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(136px, 1fr));
-  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 8px;
 }
 
 .key-chip {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 5px 7px;
+  gap: 8px;
+  padding: 6px 8px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  font-size: 0.72rem;
+  font-size: 0.74rem;
   color: var(--text-dim);
 }
 
 .key-chip kbd {
-  min-width: 34px;
+  flex-shrink: 0;
+  white-space: nowrap;
+  min-width: 38px;
   text-align: center;
-  padding: 2px 6px;
+  padding: 3px 7px;
   border-radius: 5px;
   background: rgba(12, 22, 30, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.28);
@@ -1273,10 +1326,10 @@ html, body {
 }
 
 .controls-opts {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
-  margin-bottom: 12px;
+  margin-bottom: 14px;
 }
 
 .recipe-section-title {
@@ -1333,7 +1386,113 @@ html, body {
   }
 }
 
+@media (max-width: 640px) and (orientation: portrait) {
+  .hotbar {
+    gap: 4px;
+    bottom: calc(8px + var(--safe-b));
+  }
+
+  .slot {
+    width: 46px;
+    height: 46px;
+  }
+
+  .joystick-zone {
+    bottom: calc(74px + var(--safe-b));
+    left: calc(10px + var(--safe-l));
+    width: 104px;
+    height: 104px;
+  }
+
+  .joystick-base {
+    width: 90px;
+    height: 90px;
+  }
+
+  .touch-action-btn {
+    bottom: calc(84px + var(--safe-b));
+    right: calc(14px + var(--safe-r));
+  }
+
+  .look-zone {
+    top: 84px;
+    bottom: 184px;
+    left: 0;
+  }
+}
+
+@media (pointer: coarse) and (max-height: 520px) {
+  .hud-top-left {
+    width: min(195px, 34vw);
+    padding: 6px 8px;
+  }
+
+  .hud-clock {
+    margin: 1px 0 4px;
+    font-size: 0.68rem;
+  }
+
+  .vitals {
+    gap: 3px;
+  }
+
+  .hud-top-right-wrap {
+    max-width: 62vw;
+  }
+
+  .hud-top-right {
+    gap: 4px;
+  }
+
+  .hud-btn {
+    padding: 4px 8px;
+    font-size: 0.7rem;
+    min-height: 36px;
+  }
+
+  .hotbar {
+    gap: 4px;
+    bottom: calc(6px + var(--safe-b));
+  }
+
+  .slot {
+    width: 42px;
+    height: 42px;
+  }
+
+  .joystick-zone {
+    bottom: calc(10px + var(--safe-b));
+    left: calc(10px + var(--safe-l));
+    width: 100px;
+    height: 100px;
+  }
+
+  .joystick-base {
+    width: 86px;
+    height: 86px;
+  }
+
+  .touch-action-btn {
+    right: calc(14px + var(--safe-r));
+    bottom: calc(62px + var(--safe-b));
+    width: 56px;
+    height: 56px;
+  }
+
+  .look-zone {
+    top: 52px;
+    bottom: 58px;
+    left: 28%;
+  }
+}
+
 @media (pointer: coarse) {
+  .hud-touch-only {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
   .btn,
   .hud-btn,
   .jtab-btn,
@@ -1341,6 +1500,13 @@ html, body {
   .recipe-craft-btn {
     min-height: 44px;
     min-width: 44px;
+  }
+}
+
+@media (pointer: coarse) and (max-height: 520px) {
+  .hud-btn {
+    min-height: 36px;
+    min-width: 36px;
   }
 }
 

@@ -33,8 +33,8 @@
       <div class="prologue-actions">
         <button id="btn-continue" type="button" class="btn btn-primary hidden">Continuar partida</button>
         <button id="btn-title-controls" type="button" class="btn btn-secondary hidden">Opciones / Controles</button>
-        <button id="btn-start" type="button" class="btn btn-primary">Comenzar prólogo</button>
-        <button id="btn-start-island" type="button" class="btn btn-secondary">Ir directo a la isla</button>
+        <button id="btn-start" type="button" class="btn btn-primary hidden">Comenzar prólogo</button>
+        <button id="btn-start-island" type="button" class="btn btn-primary">Comenzar aventura</button>
         <button id="btn-delete-save" type="button" class="btn btn-danger hidden">Borrar partida</button>
       </div>
       <div id="prologue-keys" class="prologue-keys" aria-label="Controles rápidos">
@@ -134,21 +134,23 @@
       <div id="hud-conditions" class="hud-conditions hidden" aria-live="polite"></div>
     </aside>
 
-    <!-- Superior derecha: Acciones rápidas -->
-    <div class="hud-top-right">
-      <button id="btn-pause" type="button" class="hud-btn" title="Pausar juego (P / Esc)">Pausa</button>
-      <button id="btn-map" type="button" class="hud-btn hidden" title="Abrir Mapa (K)">Mapa</button>
-      <button id="btn-guide" type="button" class="hud-btn" title="Guía de construcción (G / R)">Recetas</button>
-      <button id="btn-inventory" type="button" class="hud-btn" title="Abrir Inventario (I)">Inv.</button>
-      <button id="btn-journal" type="button" class="hud-btn" title="Abrir Diario personal (J / Tab)">Diario</button>
-      <button id="btn-mute" type="button" class="hud-btn" title="Silenciar audio (M)">Sonido</button>
-      <button id="btn-hand" type="button" class="hud-btn" title="Ocultar / mostrar mano (H)">Mano</button>
-      <button id="btn-quality" type="button" class="hud-btn" title="Cambiar calidad gráfica">Normal</button>
-      <button id="btn-debug" type="button" class="hud-btn" title="Mostrar FPS y triángulos">FPS</button>
+    <!-- Superior derecha: Acciones rápidas (compacto en PC, completo en móvil/táctil) -->
+    <div class="hud-top-right-wrap">
+      <div class="hud-top-right">
+        <button id="btn-pause" type="button" class="hud-btn" title="Pausar juego (P / Esc)">Pausa</button>
+        <button id="btn-map" type="button" class="hud-btn hidden" title="Abrir Mapa (K)">Mapa</button>
+        <button id="btn-guide" type="button" class="hud-btn hud-touch-only" title="Guía de construcción (G / R)">Recetas</button>
+        <button id="btn-inventory" type="button" class="hud-btn" title="Abrir Inventario (I)">Inv.</button>
+        <button id="btn-journal" type="button" class="hud-btn hud-touch-only" title="Abrir Diario personal (J / Tab)">Diario</button>
+        <button id="btn-mute" type="button" class="hud-btn" title="Silenciar audio (M)">Sonido</button>
+        <button id="btn-hand" type="button" class="hud-btn hud-touch-only" title="Ocultar / mostrar mano (H)">Mano</button>
+        <button id="btn-fullscreen" type="button" class="hud-btn hud-touch-only" title="Pantalla completa y horizontal">Pantalla</button>
+        <button id="btn-quality" type="button" class="hud-btn" title="Cambiar calidad gráfica">Normal</button>
+        <button id="btn-debug" type="button" class="hud-btn" title="Mostrar FPS y triángulos">FPS</button>
+      </div>
+      <!-- Panel debug ligero -->
+      <div id="debug-panel" class="debug-panel hidden" aria-hidden="true">0 FPS · 0 tris</div>
     </div>
-
-    <!-- Panel debug ligero -->
-    <div id="debug-panel" class="debug-panel hidden" aria-hidden="true">0 FPS · 0 tris</div>
 
     <!-- Panel admin/pruebas (?debug=1 o F2) -->
     <aside id="admin-panel" class="admin-panel hidden" aria-label="Panel de pruebas">
@@ -157,12 +159,26 @@
         <button id="adm-res" type="button" class="hud-btn">+5 Recursos</button>
         <button id="adm-food" type="button" class="hud-btn">+5 Comida/Vendas</button>
         <button id="adm-heal" type="button" class="hud-btn">Curar 100%</button>
+        <button id="adm-morale" type="button" class="hud-btn">Moral 100%</button>
+        <button id="adm-dry" type="button" class="hud-btn">Secar / Calor</button>
         <button id="adm-hurt" type="button" class="hud-btn">Probar Herida/Frío</button>
         <button id="adm-time" type="button" class="hud-btn">+3 horas</button>
+        <button id="adm-day" type="button" class="hud-btn">Ir a Día</button>
         <button id="adm-night" type="button" class="hud-btn">Ir a Noche</button>
         <button id="adm-weather" type="button" class="hud-btn">Clima +</button>
-        <button id="adm-build" type="button" class="hud-btn">Construir todo</button>
+        <button id="adm-b-fire" type="button" class="hud-btn">Fogata</button>
+        <button id="adm-b-shelter" type="button" class="hud-btn">Refugio</button>
+        <button id="adm-b-canopy" type="button" class="hud-btn">Toldo</button>
+        <button id="adm-b-filter" type="button" class="hud-btn">Filtro</button>
+        <button id="adm-b-still" type="button" class="hud-btn">Destilador</button>
+        <button id="adm-b-smoker" type="button" class="hud-btn">Ahumador</button>
+        <button id="adm-b-wind" type="button" class="hud-btn">Paravientos</button>
+        <button id="adm-b-garden" type="button" class="hud-btn">Huerto</button>
+        <button id="adm-b-cabin" type="button" class="hud-btn">Cabaña</button>
+        <button id="adm-b-cabext" type="button" class="hud-btn">Cab. +Ext.</button>
         <button id="adm-gear" type="button" class="hud-btn">Todas Herram.</button>
+        <button id="adm-rescue" type="button" class="hud-btn">Rescate 3/3</button>
+        <button id="adm-ending" type="button" class="hud-btn">Probar final</button>
         <button id="adm-tp-beach" type="button" class="hud-btn">TP Playa</button>
         <button id="adm-tp-camp" type="button" class="hud-btn">TP Campam.</button>
         <button id="adm-tp-totem" type="button" class="hud-btn">TP Tótem</button>
@@ -214,12 +230,11 @@
       <p class="pause-sub">Partida en espera · P o Esc para volver</p>
       <div class="pause-actions">
         <button id="btn-resume" type="button" class="btn btn-primary">Reanudar</button>
-        <button id="btn-pause-wait" type="button" class="btn btn-secondary">Esperar 2 h (fuego/refugio)</button>
+        <button id="btn-pause-guide" type="button" class="btn btn-secondary">Recetas</button>
         <button id="btn-pause-journal" type="button" class="btn btn-secondary">Diario personal</button>
         <button id="btn-pause-controls" type="button" class="btn btn-secondary">Controles</button>
         <button id="btn-pause-mute" type="button" class="btn btn-secondary">Sonido: Activo</button>
         <button id="btn-pause-quality" type="button" class="btn btn-secondary">Calidad: Normal</button>
-        <button id="btn-pause-pace" type="button" class="btn btn-secondary">Ritmo: Clásico (18 min)</button>
         <button id="btn-pause-restart" type="button" class="btn btn-danger">Reiniciar partida</button>
       </div>
       <p id="pause-version" class="pause-version">Versión v0.9.0-beta</p>
@@ -273,7 +288,6 @@
         <div class="controls-opts">
           <button id="btn-ctrl-mute" type="button" class="btn btn-secondary">Sonido: Activo</button>
           <button id="btn-ctrl-quality" type="button" class="btn btn-secondary">Calidad: Normal</button>
-          <button id="btn-ctrl-pace" type="button" class="btn btn-secondary">Ritmo: Clásico (18 min)</button>
           <button id="btn-export-save" type="button" class="btn btn-secondary">Exportar .json</button>
           <button id="btn-import-save" type="button" class="btn btn-secondary">Importar .json</button>
           <input id="input-import-save" type="file" accept=".json,application/json" class="hidden" aria-label="Seleccionar archivo de guardado JSON">
@@ -284,14 +298,13 @@
           <div class="key-chip"><kbd>C</kbd><span>Agachar / Bucear</span></div>
           <div class="key-chip"><kbd>Espacio</kbd><span>Subir en el agua</span></div>
           <div class="key-chip"><kbd>Z / Der.</kbd><span>Zoom</span></div>
-          <div class="key-chip"><kbd>Clic izq.</kbd><span>Estocada con lanza</span></div>
+          <div class="key-chip"><kbd>Clic izq.</kbd><span>Lanza / Pescar</span></div>
           <div class="key-chip"><kbd>E</kbd><span>Interactuar mundo</span></div>
           <div class="key-chip"><kbd>F</kbd><span>Usar barra rápida</span></div>
           <div class="key-chip"><kbd>T</kbd><span>Encender antorcha</span></div>
           <div class="key-chip"><kbd>H</kbd><span>Ocultar mano</span></div>
           <div class="key-chip"><kbd>X</kbd><span>Soltar objeto</span></div>
           <div class="key-chip"><kbd>B</kbd><span>Mover estructura aquí</span></div>
-          <div class="key-chip"><kbd>Q</kbd><span>Esperar 2 h (fuego/refugio)</span></div>
           <div class="key-chip"><kbd>N</kbd><span>Colocar baliza (2 Piedra)</span></div>
           <div class="key-chip"><kbd>G / R</kbd><span>Recetas</span></div>
           <div class="key-chip"><kbd>I</kbd><span>Inventario</span></div>
@@ -350,6 +363,24 @@
       <span class="ship-tag">M/V CHRISTINE · 03:18 · ÚLTIMA SEÑAL MAYDAY</span>
       <p id="micro-intro-text" class="micro-intro-text"></p>
       <p class="micro-intro-skip">Pulsa clic, Espacio o Enter para omitir</p>
+    </div>
+  </section>
+
+  <!-- Aviso de orientación horizontal en móvil -->
+  <section id="rotate-overlay" class="overlay overlay-dark rotate-overlay" role="dialog" aria-modal="true" aria-label="Gira el dispositivo">
+    <div class="prologue-box rotate-box">
+      <svg class="rotate-icon" viewBox="0 0 64 64" width="52" height="52" aria-hidden="true">
+        <rect x="20" y="10" width="24" height="44" rx="4" fill="none" stroke="currentColor" stroke-width="3"/>
+        <circle cx="32" cy="48" r="2" fill="currentColor"/>
+        <path d="M12 32 A20 20 0 0 1 28 13" fill="none" stroke="#53d2c8" stroke-width="2.5" stroke-linecap="round"/>
+        <polygon points="28,9 35,14 27,17" fill="#53d2c8"/>
+      </svg>
+      <h2 class="prologue-title rotate-title">Gira el móvil en horizontal</h2>
+      <p class="prologue-line visible">Para jugar cómodo con el joystick y la cámara táctil, usa la pantalla en modo horizontal y pantalla completa.</p>
+      <div class="prologue-actions">
+        <button id="btn-rotate-fs" type="button" class="btn btn-primary">Pantalla completa</button>
+        <button id="btn-rotate-dismiss" type="button" class="btn btn-secondary">Seguir en vertical</button>
+      </div>
     </div>
   </section>
 

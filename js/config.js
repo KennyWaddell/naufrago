@@ -2,7 +2,8 @@
 // ============================================================================
 export const CONFIG = {
   version: "v0.9.0-beta",
-  cacheName: "naufrago-mvp-v0.9.0-beta",
+  cacheName: "naufrago-mvp-v0.9.0-beta.16",
+  prologueEnabled: false,
   storageKey: (() => {
     try { return new URLSearchParams(window.location.search).get("debug") === "1" ? "naufrago_mvp_debug_v1" : "naufrago_mvp_save_v1"; }
     catch (_) { return "naufrago_mvp_save_v1"; }
@@ -36,9 +37,8 @@ export const CONFIG = {
   playerRadius: 0.45,
   interactRange: 3.6,
   interactDotMin: 0.72,
-  minutesPerRealSec: 1.33, // ~18 min reales (Clásico); Extremo usa 0.85 (~28 min)
-  clockPaceRates: { classic: 1.33, extreme: 0.85 },
-  clockPaceLabels: { classic: "Clásico (18 min)", extreme: "Extremo (28 min)" },
+  minutesPerRealSec: 0.8, // ~30 min reales por día completo
+  torchBurnRate: 0.42, // ~4 min reales por antorcha encendida
   startDay: 1,
   startMinutes: 8 * 60 + 30, // 08:30
   vitalsDecay: {
@@ -74,6 +74,7 @@ export const CONFIG = {
   shelterPos: [-3.4, -5.8],
   cabinPos: [-13.0, -14.5],
   waterFilterPos: [10.4, -6.5],
+  solarStillPos: [6.8, -1.8],
   canopyPos: [6.4, -10.5],
   survivorCampPos: [-175.0, -165.0],
   tribeTotemPos: [195.0, -210.0],
@@ -133,7 +134,10 @@ export const ITEM_META = {
   wildBerry: { id: "wildBerry", name: "Baya silvestre", usable: true },
   toxicBerry: { id: "toxicBerry", name: "Baya oscura", usable: true },
   palmHat: { id: "palmHat", name: "Sombrero de palma", usable: false },
-  canteen: { id: "canteen", name: "Cantimplora", usable: true }
+  canteen: { id: "canteen", name: "Cantimplora", usable: true },
+  seaWater: { id: "seaWater", name: "Agua de mar", usable: true },
+  seaSalt: { id: "seaSalt", name: "Sal marina", usable: true },
+  saltedFish: { id: "saltedFish", name: "Pez salado", usable: true }
 };
 
 export function createItemIconSvg(id) {
@@ -245,6 +249,18 @@ export function createItemIconSvg(id) {
     add("ellipse", { cx: 16, cy: 18, rx: 7.5, ry: 8, fill: "#78583c", stroke: "#3b2919", "stroke-width": 1.5 });
     add("rect", { x: 14, y: 7, width: 4, height: 4, rx: 1, fill: "#523a25" });
     add("path", { d: "M12 18 Q16 14 20 18", fill: "none", stroke: "#b89670", "stroke-width": 1.4 });
+  } else if (id === "seaWater") {
+    add("path", { d: "M16 5 C16 5, 8 15, 8 20 A8 8 0 0 0 24 20 C24 15, 16 5, 16 5 Z", fill: "#28769c", stroke: "#103547", "stroke-width": 1.6 });
+    add("path", { d: "M12 20 Q16 17 20 20", fill: "none", stroke: "#8de0f5", "stroke-width": 1.4 });
+  } else if (id === "seaSalt") {
+    add("polygon", { points: "9,24 16,9 23,24", fill: "#f2f5f7", stroke: "#9aa8b0", "stroke-width": 1.5 });
+    add("circle", { cx: 15, cy: 19, r: 1.2, fill: "#cbd6dc" });
+    add("circle", { cx: 18, cy: 21, r: 1.1, fill: "#cbd6dc" });
+  } else if (id === "saltedFish") {
+    add("ellipse", { cx: 14, cy: 16, rx: 9, ry: 5.5, fill: "#a8c1cc", stroke: "#4c6670", "stroke-width": 1.5 });
+    add("polygon", { points: "22,16 29,11 29,21", fill: "#8ca8b5" });
+    add("circle", { cx: 12, cy: 14, r: 1.2, fill: "#f5f8fa" });
+    add("circle", { cx: 16, cy: 18, r: 1.2, fill: "#f5f8fa" });
   }
   return svg;
 }
@@ -453,6 +469,18 @@ export const JOURNAL_ENTRIES = [
     tab: "manual",
     title: "Señales y compostura",
     text: "El humo alto visible de día y la radio VHF son tus mejores bazas de rescate. Mantener un refugio seco, fuego controlado y comida caliente protege tu moral cuando cae la noche o sientes la tensión de la isla."
+  },
+  {
+    id: "manual_destilador",
+    tab: "manual",
+    title: "Destilador solar en la playa",
+    text: "Excava un hueco en arena soleada, coloca un embudo de hoja/recipiente en el centro y cúbrelo con una lona o hoja sellada con una piedra encima. El sol evapora la humedad y la condensa como agua pura (solo de día y sin tormenta)."
+  },
+  {
+    id: "manual_sal",
+    tab: "manual",
+    title: "Sal marina y salazón",
+    text: "Nunca bebas agua de mar directamente: deshidrata más rápido. En cambio, puedes evaporarla al fuego para obtener sal marina y conservar pescado sin ahumador. Eso sí, el pescado salado da un poco de sed."
   }
 ];
 
