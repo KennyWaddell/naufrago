@@ -1,8 +1,8 @@
 // 1. CONFIGURACIÓN CENTRALIZADA
 // ============================================================================
 export const CONFIG = {
-  version: "v1.4.0-beta",
-  cacheName: "naufrago-mvp-v1.4.0-beta",
+  version: "v0.9.0-beta",
+  cacheName: "naufrago-mvp-v0.9.0-beta",
   storageKey: (() => {
     try { return new URLSearchParams(window.location.search).get("debug") === "1" ? "naufrago_mvp_debug_v1" : "naufrago_mvp_save_v1"; }
     catch (_) { return "naufrago_mvp_save_v1"; }

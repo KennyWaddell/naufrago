@@ -1,6 +1,6 @@
 # NÁUFRAGO
 
-> **Estado:** **Beta (`v1.4.0-beta`) — Jugable de principio a fin.**  
+> **Estado:** **Beta (`v0.9.0-beta`) — Jugable de principio a fin.**  
 > **Demo en línea (GitHub Pages):** [kennywaddell.github.io/naufrago](https://kennywaddell.github.io/naufrago/)  
 > La historia principal está completa, pero el juego sigue abierto a ajustes y feedback antes de `v1.0` definitiva.
 
@@ -8,7 +8,7 @@
 
 ---
 
-## Qué incluye esta versión (`v1.4.0-beta`)
+## Qué incluye esta versión (`v0.9.0-beta`)
 
 - **Gran isla tropical (`680 × 320 m` de tierra + océano profundo):**
   - Playa inicial, arroyo interior, cordillera norte con mirador, selva densa (`1.800` elementos en un solo *draw call*), restos costeros arrastrados y dos claros de campamentos antiguos.
@@ -36,7 +36,7 @@
 - **Interfaz, PWA y seguridad:**
   - **Diario personal** en 3 pestañas (*Crónica*, *Pistas* y *Manual de campo* con **Regla de tres**, **Hipotermia vs. golpe de calor**, **Flora tóxica**, **Agua segura**, **Fuego**, **Heridas**, **Pesca** y **Señales**).
   - **Inventario** con iconos SVG, **Guía de recetas**, **Mapa** con niebla de exploración comprimida en base64 y **5 perfiles gráficos** (`Ultra bajo` a `Ultra alto`).
-  - **Service Worker *cache-first*** versionado (`v1.4.0-beta`) para juego 100 % offline y **auto-pausa** al cambiar de pestaña (`visibilitychange`).
+  - **Service Worker *cache-first*** versionado (`v0.9.0-beta`) para juego 100 % offline y **auto-pausa** al cambiar de pestaña (`visibilitychange`).
   - **Exportar / Importar partida `.json`** con validación estricta de esquema, rangos, tamaño (`≤ 16 KB`) y bloqueo recursivo de claves peligrosas (`__proto__`, `constructor`, `prototype`).
   - **CSP estricta** (`default-src 'none'`, `script-src 'self'`, `object-src 'none'`, `base-uri 'self'`), plantilla `_headers` para Netlify (`frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`), cero `innerHTML`/`eval()`/`document.write()` y cero rastreadores.
 - **Prólogo *M/V Christine* (opcional):** accesible al iniciar partida nueva; al pulsar *Ir directo a la isla* o *Saltar prólogo* se reproduce una **micro-intro atmosférica** con señal *Mayday* y estática VHF (omitible con clic, `Espacio` o `Enter`).
