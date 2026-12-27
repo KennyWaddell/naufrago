@@ -292,6 +292,18 @@
           <button id="btn-import-save" type="button" class="btn btn-secondary">Importar .json</button>
           <input id="input-import-save" type="file" accept=".json,application/json" class="hidden" aria-label="Seleccionar archivo de guardado JSON">
         </div>
+        <div class="controls-sliders">
+          <label class="ctrl-slider-row" for="ctrl-sens-slider">
+            <span>Sensibilidad</span>
+            <input id="ctrl-sens-slider" type="range" min="0.5" max="2.0" step="0.1" value="1.0">
+            <span id="ctrl-sens-val" class="ctrl-slider-val">1.0×</span>
+          </label>
+          <label class="ctrl-slider-row" for="ctrl-vol-slider">
+            <span>Volumen</span>
+            <input id="ctrl-vol-slider" type="range" min="0" max="100" step="5" value="100">
+            <span id="ctrl-vol-val" class="ctrl-slider-val">100%</span>
+          </label>
+        </div>
         <div class="inv-keys-grid">
           <div class="key-chip"><kbd>WASD</kbd><span>Moverse</span></div>
           <div class="key-chip"><kbd>Shift</kbd><span>Correr</span></div>

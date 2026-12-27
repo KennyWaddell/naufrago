@@ -72,6 +72,25 @@ class NaufragoGame {
     this.joyVec = { x: 0, y: 0 };
     this.lookTouchId = null;
     this.lookLast = { x: 0, y: 0 };
+    this.lookStart = { x: 0, y: 0 };
+    this.lookMoved = false;
+    this.lastTapTime = 0;
+    this.tapActionTimer = null;
+    this.lookSens = (() => {
+      try {
+        const v = parseFloat(localStorage.getItem("naufrago_sens_v1"));
+        return Number.isFinite(v) ? clamp(v, 0.5, 2.0) : 1.0;
+      } catch (_) { return 1.0; }
+    })();
+    this.masterVol = (() => {
+      try {
+        const v = parseInt(localStorage.getItem("naufrago_vol_v1"), 10);
+        return Number.isFinite(v) ? clamp(v, 0, 100) : 100;
+      } catch (_) { return 100; }
+    })();
+    if (this.audio && typeof this.audio.setVolume === "function") {
+      this.audio.setVolume(this.masterVol / 100);
+    }
     this.joyTouchId = null;
     this.joyOrigin = { x: 0, y: 0 };
 
@@ -297,6 +316,10 @@ class NaufragoGame {
       btnControlsClose: byId("btn-controls-close"),
       btnCtrlMute: byId("btn-ctrl-mute"),
       btnCtrlQuality: byId("btn-ctrl-quality"),
+      ctrlSensSlider: byId("ctrl-sens-slider"),
+      ctrlSensVal: byId("ctrl-sens-val"),
+      ctrlVolSlider: byId("ctrl-vol-slider"),
+      ctrlVolVal: byId("ctrl-vol-val"),
       btnExportSave: byId("btn-export-save"),
       btnImportSave: byId("btn-import-save"),
       inputImportSave: byId("input-import-save"),
@@ -2056,6 +2079,25 @@ class NaufragoGame {
     if (this.dom.btnControlsClose) this.dom.btnControlsClose.addEventListener("click", () => this.toggleControls(false));
     if (this.dom.btnCtrlMute) this.dom.btnCtrlMute.addEventListener("click", () => this.dom.btnMute.click());
     if (this.dom.btnCtrlQuality) this.dom.btnCtrlQuality.addEventListener("click", () => this.dom.btnQuality.click());
+    if (this.dom.ctrlSensSlider) {
+      this.dom.ctrlSensSlider.value = String(this.lookSens);
+      if (this.dom.ctrlSensVal) this.dom.ctrlSensVal.textContent = `${this.lookSens.toFixed(1)}×`;
+      this.dom.ctrlSensSlider.addEventListener("input", () => {
+        this.lookSens = clamp(parseFloat(this.dom.ctrlSensSlider.value) || 1.0, 0.5, 2.0);
+        if (this.dom.ctrlSensVal) this.dom.ctrlSensVal.textContent = `${this.lookSens.toFixed(1)}×`;
+        try { localStorage.setItem("naufrago_sens_v1", this.lookSens.toFixed(1)); } catch (_) {}
+      });
+    }
+    if (this.dom.ctrlVolSlider) {
+      this.dom.ctrlVolSlider.value = String(this.masterVol);
+      if (this.dom.ctrlVolVal) this.dom.ctrlVolVal.textContent = `${this.masterVol}%`;
+      this.dom.ctrlVolSlider.addEventListener("input", () => {
+        this.masterVol = clamp(parseInt(this.dom.ctrlVolSlider.value, 10) || 0, 0, 100);
+        if (this.dom.ctrlVolVal) this.dom.ctrlVolVal.textContent = `${this.masterVol}%`;
+        this.audio.setVolume(this.masterVol / 100);
+        try { localStorage.setItem("naufrago_vol_v1", String(this.masterVol)); } catch (_) {}
+      });
+    }
     if (this.dom.btnExportSave) this.dom.btnExportSave.addEventListener("click", () => this.exportSaveJson());
     if (this.dom.btnImportSave && this.dom.inputImportSave) {
       this.dom.btnImportSave.addEventListener("click", () => this.dom.inputImportSave.click());
@@ -2410,8 +2452,9 @@ class NaufragoGame {
 
     document.addEventListener("mousemove", (e) => {
       if ((this.state !== STATES.PLAYING && this.state !== STATES.SHIP_PROLOGUE) || !this.pointerLocked) return;
-      this.player.yaw -= e.movementX * 0.0024;
-      this.player.pitch = clamp(this.player.pitch - e.movementY * 0.0022, -1.05, 1.05);
+      const sens = this.lookSens || 1.0;
+      this.player.yaw -= e.movementX * 0.0024 * sens;
+      this.player.pitch = clamp(this.player.pitch - e.movementY * 0.0022 * sens, -1.05, 1.05);
     });
 
     // Teclado
@@ -2638,6 +2681,9 @@ class NaufragoGame {
       this.lookTouchId = t.identifier;
       this.lookLast.x = t.clientX;
       this.lookLast.y = t.clientY;
+      this.lookStart.x = t.clientX;
+      this.lookStart.y = t.clientY;
+      this.lookMoved = false;
       this.audio.unlock();
     }, { passive: true });
 
@@ -2649,14 +2695,39 @@ class NaufragoGame {
         const dy = t.clientY - this.lookLast.y;
         this.lookLast.x = t.clientX;
         this.lookLast.y = t.clientY;
-        this.player.yaw -= dx * 0.0062;
-        this.player.pitch = clamp(this.player.pitch - dy * 0.0048, -1.0, 1.0);
+        if (Math.hypot(t.clientX - this.lookStart.x, t.clientY - this.lookStart.y) > 10) {
+          this.lookMoved = true;
+        }
+        const sens = this.lookSens || 1.0;
+        this.player.yaw -= dx * 0.0062 * sens;
+        this.player.pitch = clamp(this.player.pitch - dy * 0.0048 * sens, -1.0, 1.0);
       }
     }, { passive: true });
 
     const endLook = (e) => {
       for (const t of e.changedTouches) {
-        if (t.identifier === this.lookTouchId) this.lookTouchId = null;
+        if (t.identifier === this.lookTouchId) {
+          this.lookTouchId = null;
+          if (!this.lookMoved && this.state === STATES.PLAYING) {
+            const now = performance.now();
+            if (now - this.lastTapTime < 280) {
+              // Doble tap en cámara -> Zoom
+              this.lastTapTime = 0;
+              if (this.tapActionTimer) { clearTimeout(this.tapActionTimer); this.tapActionTimer = null; }
+              this.toggleZoom();
+            } else {
+              this.lastTapTime = now;
+              if (this.tapActionTimer) clearTimeout(this.tapActionTimer);
+              this.tapActionTimer = setTimeout(() => {
+                this.tapActionTimer = null;
+                if (this.state !== STATES.PLAYING || this.handHidden || this.torchLit) return;
+                const holdingRod = (this.inventory.fishingRod || 0) > 0 && (this.inWater || this.player.z > 0.5 || (this.inventory.spear || 0) <= 0);
+                if (holdingRod) this.useFishingRod();
+                else if ((this.inventory.spear || 0) > 0) this.thrustSpear();
+              }, 260);
+            }
+          }
+        }
       }
     };
     this.dom.lookZone.addEventListener("touchend", endLook, { passive: true });
@@ -2665,7 +2736,8 @@ class NaufragoGame {
 
   resize() {
     const q = CONFIG.quality[this.quality] || CONFIG.quality.normal;
-    const dpr = Math.min(window.devicePixelRatio || 1, q.dpr || CONFIG.maxDpr);
+    const maxDprTouch = this.touchMode ? 1.5 : (q.dpr || CONFIG.maxDpr);
+    const dpr = Math.min(window.devicePixelRatio || 1, q.dpr || CONFIG.maxDpr, maxDprTouch);
     const w = Math.max(240, Math.floor(window.innerWidth * dpr * q.scale));
     const h = Math.max(160, Math.floor(window.innerHeight * dpr * q.scale));
     if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -5417,7 +5489,8 @@ class NaufragoGame {
     if (this.keys.has("KeyA") || this.keys.has("ArrowLeft")) moveX -= 1;
     if (this.keys.has("KeyD") || this.keys.has("ArrowRight")) moveX += 1;
 
-    const wantsSprint = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight");
+    const joyMag = Math.hypot(this.joyVec.x, this.joyVec.y);
+    const wantsSprint = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight") || joyMag >= 0.88;
     const isMoving = Math.hypot(moveX, moveZ) > 0.01;
     this.isSprinting = wantsSprint && isMoving && !this.isCrouching && this.stats.energy > 8;
     const speedMult = this.isSprinting ? CONFIG.sprintMult : (this.isCrouching ? CONFIG.crouchMult : 1);

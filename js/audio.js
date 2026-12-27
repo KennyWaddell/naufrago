@@ -7,6 +7,7 @@ export class ProceduralAudio {
     this.ctx = null;
     this.master = null;
     this.muted = false;
+    this.volume = 1.0;
     this.initialized = false;
     this.oceanGain = null;
     this.fireGain = null;
@@ -33,7 +34,7 @@ export class ProceduralAudio {
     try {
       this.ctx = new AudioCtx();
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 0.45;
+      this.master.gain.value = this.muted ? 0 : 0.45 * this.volume;
       this.master.connect(this.ctx.destination);
 
       const noiseBuf = this.createBrownNoiseBuffer(3.0);
@@ -205,7 +206,14 @@ export class ProceduralAudio {
   setMuted(muted) {
     this.muted = Boolean(muted);
     if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.45, this.ctx.currentTime, 0.06);
+      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.45 * this.volume, this.ctx.currentTime, 0.06);
+    }
+  }
+
+  setVolume(norm) {
+    this.volume = clamp(Number.isFinite(norm) ? norm : 1.0, 0, 1);
+    if (this.master && this.ctx) {
+      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.45 * this.volume, this.ctx.currentTime, 0.06);
     }
   }
 
