@@ -2,7 +2,7 @@
 // ============================================================================
 export const CONFIG = {
   version: "v0.9.0-beta",
-  cacheName: "naufrago-mvp-v0.9.0-beta.17",
+  cacheName: "naufrago-mvp-v0.9.0-beta.19",
   prologueEnabled: false,
   storageKey: (() => {
     try { return new URLSearchParams(window.location.search).get("debug") === "1" ? "naufrago_mvp_debug_v1" : "naufrago_mvp_save_v1"; }
@@ -42,10 +42,10 @@ export const CONFIG = {
   startDay: 1,
   startMinutes: 8 * 60 + 30, // 08:30
   vitalsDecay: {
-    thirst: 0.42, // por segundo
-    hunger: 0.26,
-    energy: 0.18,
-    healthFromZero: 2.2
+    thirst: 0.22, // ~7.5 min reales de 100 a 0
+    hunger: 0.15, // ~11 min reales
+    energy: 0.12, // ~13.8 min reales
+    healthFromZero: 0.17 // ~5 HP cada 30 s (~10 min de 100 a 0)
   },
   cocoRestore: {
     thirst: 28,

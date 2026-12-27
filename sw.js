@@ -1,4 +1,4 @@
-const CACHE_NAME = "naufrago-mvp-v0.9.0-beta.17";
+const CACHE_NAME = "naufrago-mvp-v0.9.0-beta.19";
 const ASSETS = [
   "./",
   "./index.html",
@@ -37,12 +37,28 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
-// Cache-first versionado para recursos propios: carga instantánea y 100 % offline.
-// Al subir CACHE_NAME en cada versión, activate limpia cachés antiguas automáticamente.
+// Navegación (index.html): network-first para detectar actualizaciones al instante con internet,
+// con fallback automático a la caché offline. Resto de recursos: cache-first versionado.
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const reqUrl = new URL(event.request.url);
   if (reqUrl.origin !== self.location.origin) return;
+
+  if (event.request.mode === "navigate") {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          if (response && response.status === 200 && response.type === "basic") {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put("./index.html", copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match("./index.html"))
+    );
+    return;
+  }
+
   event.respondWith(
     caches.match(event.request).then((cached) => {
       if (cached) return cached;
@@ -54,7 +70,7 @@ self.addEventListener("fetch", (event) => {
           }
           return response;
         })
-        .catch(() => (event.request.mode === "navigate" ? caches.match("./index.html") : Response.error()));
+        .catch(() => Response.error());
     })
   );
 });

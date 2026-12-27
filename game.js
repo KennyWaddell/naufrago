@@ -5744,6 +5744,14 @@ class NaufragoGame {
 
     if (this.stats.thirst <= 0 || this.stats.hunger <= 0 || this.stats.energy <= 0) {
       this.stats.health = clamp(this.stats.health - CONFIG.vitalsDecay.healthFromZero * dt, 0, 100);
+      this.starveWarnTimer = (this.starveWarnTimer || 0) - dt;
+      if (this.starveWarnTimer <= 0) {
+        this.starveWarnTimer = 28;
+        const cause = this.stats.thirst <= 0 ? "sed" : (this.stats.hunger <= 0 ? "hambre" : "agotamiento");
+        this.showToast(`Te estás debilitando por ${cause} (-5 Salud / 30 s).`);
+      }
+    } else {
+      this.starveWarnTimer = 0;
     }
 
     if (this.adminGod) {
@@ -7074,10 +7082,10 @@ class NaufragoGame {
 // 13. ARRANQUE Y REGISTRO DE SERVICE WORKER
 // ============================================================================
 window.addEventListener("DOMContentLoaded", () => {
-  new NaufragoGame();
+  const game = new NaufragoGame();
 
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").then((reg) => {
+    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then((reg) => {
       reg.update().catch(() => {});
     }).catch(() => {
       // Silencioso en file:// o contextos sin SW
@@ -7086,6 +7094,7 @@ window.addEventListener("DOMContentLoaded", () => {
     navigator.serviceWorker.addEventListener("controllerchange", () => {
       if (refreshing) return;
       refreshing = true;
+      if (game && game.state === STATES.PLAYING) game.scheduleSave(true);
       window.location.reload();
     });
   }
