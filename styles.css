@@ -56,6 +56,9 @@ html, body {
   align-items: center;
   justify-content: center;
   padding: calc(16px + var(--safe-t)) calc(16px + var(--safe-r)) calc(16px + var(--safe-b)) calc(16px + var(--safe-l));
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   opacity: 1;
   transition: opacity 0.55s ease;
 }
@@ -78,6 +81,11 @@ html, body {
 .prologue-box {
   max-width: 560px;
   width: 100%;
+  margin: auto;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   text-align: center;
   padding: 20px;
 }
@@ -481,8 +489,8 @@ html, body {
 
 .slot {
   position: relative;
-  width: 52px;
-  height: 52px;
+  width: 60px;
+  height: 54px;
   border-radius: 10px;
   background: var(--glass-bg);
   border: 1px solid var(--glass-border);
@@ -492,7 +500,8 @@ html, body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: 2px;
+  gap: 2px;
+  padding: 13px 3px 3px;
   cursor: pointer;
   color: var(--text-main);
 }
@@ -508,21 +517,29 @@ html, body {
 
 .slot-key {
   position: absolute;
-  top: 3px;
+  top: 2px;
   left: 5px;
-  font-size: 0.6rem;
+  font-size: 0.62rem;
   color: var(--text-dim);
 }
 
 .slot-name {
-  font-size: 0.64rem;
+  font-size: 0.66rem;
   font-weight: 600;
   text-align: center;
-  line-height: 1.1;
+  line-height: 1.05;
+  white-space: nowrap;
 }
 
 .slot-qty {
-  font-size: 0.72rem;
+  position: absolute;
+  top: 2px;
+  right: 5px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  color: var(--accent-warm);
+  font-variant-numeric: tabular-nums;
+}
   font-weight: 700;
   color: var(--accent-warm);
   font-variant-numeric: tabular-nums;
@@ -629,20 +646,25 @@ html, body {
 
 /* Modal Pausa */
 .pause-card {
-  width: min(380px, 92vw);
+  width: min(390px, 92vw);
+  margin: auto;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
   background: var(--glass-bg-strong);
   border: 1px solid var(--glass-border);
   border-radius: 14px;
-  padding: 20px 18px;
+  padding: 18px 16px;
   text-align: center;
 }
 
 .pause-title {
-  font-size: clamp(1.4rem, 4vw, 2rem);
+  font-size: clamp(1.35rem, 4vw, 1.9rem);
 }
 
 .pause-sub {
-  margin: 6px 0 18px;
+  margin: 4px 0 14px;
   font-size: 0.8rem;
   color: var(--text-dim);
 }
@@ -650,7 +672,7 @@ html, body {
 .pause-actions {
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 8px;
 }
 
 .pause-version {
@@ -857,18 +879,6 @@ html, body {
   padding: 1px;
   border: none;
   background: transparent;
-}
-
-.slot .slot-qty {
-  position: absolute;
-  bottom: 2px;
-  right: 4px;
-  font-size: 0.66rem;
-}
-
-.slot .slot-name {
-  font-size: 0.56rem;
-  opacity: 0.85;
 }
 
 .map-card {
@@ -1503,8 +1513,58 @@ html, body {
   }
 
   .slot {
-    width: 42px;
-    height: 42px;
+    width: 54px;
+    height: 48px;
+    padding: 12px 2px 2px;
+  }
+
+  .slot-name {
+    font-size: 0.62rem;
+  }
+
+  .prologue-box {
+    padding: 12px 14px;
+  }
+
+  .prologue-sub {
+    margin: 4px 0 10px;
+    font-size: 0.72rem;
+  }
+
+  .prologue-lines {
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+
+  .pause-card {
+    width: min(480px, 94vw);
+    padding: 12px 14px;
+  }
+
+  .pause-sub {
+    margin: 2px 0 10px;
+    font-size: 0.72rem;
+  }
+
+  .pause-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .pause-actions .btn {
+    padding: 8px 10px;
+    font-size: 0.78rem;
+    min-height: 38px;
+  }
+
+  .pause-actions .btn-danger {
+    grid-column: 1 / -1;
+  }
+
+  .pause-version {
+    margin-top: 8px;
+    padding-top: 6px;
   }
 
   .joystick-zone {

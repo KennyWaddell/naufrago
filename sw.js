@@ -1,4 +1,4 @@
-const CACHE_NAME = "naufrago-mvp-v0.9.0-beta.19";
+const CACHE_NAME = "naufrago-mvp-v0.9.0-beta.23";
 const ASSETS = [
   "./",
   "./index.html",
@@ -13,8 +13,11 @@ const ASSETS = [
   "./js/ui.js",
   "./js/ship.js",
   "./js/fauna.js",
+  "./js/world.js",
   "./manifest.json",
-  "./icon.svg"
+  "./icon.svg",
+  "./icon-192.png",
+  "./icon-512.png"
 ];
 
 self.addEventListener("install", (event) => {

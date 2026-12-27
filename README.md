@@ -25,7 +25,7 @@
   - **Cangrejos** defensivos, **22 jabalíes** (alerta → embestida → huyen heridos), **18 tortugas** costeras, **20 serpientes nocturnas** (siseo previo, huyen de la antorcha), **18 iguanas tropicales**, **14 monos capuchinos** (alarma en estéreo ante peligros), **24 aves** en 4 bandadas y **1 tiburón de arrecife** junto a la batería hundida (defendible con lanza).
 - **Supervivencia manual y *bushcraft*:**
   - **7 climas tropicales:** *Soleado*, *Calor extremo*, *Nublado*, *Niebla densa*, *Viento fuerte*, *Lluvia* y *Tormenta* (con restos nuevos en la playa al despejar tormentas).
-  - **Ciclo día/noche y marea sutil (`±0.32 m`):** día completo fijo en **30 min reales**.
+  - **Ciclo día/noche y marea sutil (`±0.32 m`):** Día 1 **soleado y más calmado (~43 min reales)**; a partir del Día 2, ciclo fijo de **30 min reales** y climas dinámicos.
   - **Vitales y afecciones:** Salud, Energía, Hambre, Sed, `O₂`, Calor, Humedad y **Compostura / Moral** (baja en oscuridad, lluvia sin techo, enfermedad o tensión del Este; sube con refugio seco, fuego y comida caliente).
   - **Conservación, salazón y ahumador:** la carne/pescado/cangrejo crudos se echan a perder cada día; el **Ahumador** (`2 Madera + 1 Cuerda`, **2 min reales**) los conserva, y también puedes evaporar **agua de mar** al fuego para obtener **sal marina** y curar **Pez salado**.
   - **Flora educativa y huerto básico:** **bayas silvestres** (comestibles en claros) vs. **bayas oscuras** (tóxicas en selva profunda), **carbón activado** para aliviar malestar estomacal y un **huerto** de 3 etapas cerca del arroyo.
@@ -55,7 +55,7 @@
 | `C` | Agacharse / Bucear |
 | `Espacio` | Subir al nadar |
 | `Z` o Clic derecho | Zoom |
-| `1` – `6` | Seleccionar ranura rápida |
+| `1` – `5` | Seleccionar ranura rápida |
 | `E` | Interactuar con el mundo / Mantener en fogata o palmeras |
 | `F` | Usar o consumir objeto seleccionado de la barra |
 | Clic izquierdo | Lanza (estocada) / Caña de pescar (lanzar, esperar 8–13 s y tirar al picar) |

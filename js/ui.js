@@ -391,7 +391,15 @@ export function renderInventoryView(game) {
         game.scheduleSave();
       });
     } else if (id === "fish" && qty > 0) {
-      addBtn(card, "Comer", () => { game.useHotbarSlot(5); game.renderInventory(); });
+      addBtn(card, "Comer (+32 H)", () => {
+        game.inventory.fish--;
+        game.stats.hunger = clamp(game.stats.hunger + 32, 0, 100);
+        game.stats.energy = clamp(game.stats.energy + 12, 0, 100);
+        game.startEatAnim();
+        game.showToast("Comiste pescado crudo (+32 Hambre, +12 Energía). Mejor asarlo.");
+        game.renderInventory();
+        game.scheduleSave();
+      });
     } else if (id === "cookedFish" && qty > 0) {
       addBtn(card, "Comer (+58 H)", () => {
         game.inventory.cookedFish--;

@@ -7,6 +7,7 @@ import { ProceduralAudio } from "./js/audio.js";
 import { decodeMapFog, readValidatedSave, parseImportedSave, buildSavePayload, writeSave, removeSave } from "./js/save.js";
 import { renderGuideView, renderMapView, renderInventoryView } from "./js/ui.js";
 import { updateFaunaAI } from "./js/fauna.js";
+import { buildWorldDataView } from "./js/world.js";
 import { buildShipMeshesView, startShipPrologueView, showShipDialogueView, getShipPromptView, shipInteractView, stepShipPrologueView, renderShipPrologueView } from "./js/ship.js";
 
 // 7. MOTOR PRINCIPAL Y ESTADO DEL JUEGO
@@ -127,6 +128,8 @@ class NaufragoGame {
     this.coldTimer = 0;
     this.coldExposure = 0;
     this.fireRainWarnTimer = 0;
+    this.stormDamageTimer = 0;
+    this.stormDamageDone = false;
     this.lastLoopErrMsg = "";
     this.lastLoopErrTime = 0;
     this.journalTab = "cronica";
@@ -310,6 +313,7 @@ class NaufragoGame {
       btnContinue: byId("btn-continue"),
       btnTitleControls: byId("btn-title-controls"),
       btnStartIsland: byId("btn-start-island"),
+      btnInstallPwa: byId("btn-install-pwa"),
       btnDeleteSave: byId("btn-delete-save"),
       btnPauseControls: byId("btn-pause-controls"),
       controlsModal: byId("controls-modal"),
@@ -371,6 +375,7 @@ class NaufragoGame {
       btnRotateDismiss: byId("btn-rotate-dismiss"),
       btnQuality: byId("btn-quality"),
       btnDebug: byId("btn-debug"),
+      btnAdminToggle: byId("btn-admin-toggle"),
       debugPanel: byId("debug-panel"),
       eyelids: byId("eyelids"),
       btnShipPause: byId("btn-ship-pause"),
@@ -1737,185 +1742,7 @@ class NaufragoGame {
   }
 
   buildWorldData() {
-    this.pickups = [
-      { id: "c1", type: "coco", x: -7.8, z: -1.1, rot: 0.4, collected: false },
-      { id: "c2", type: "coco", x: -5.4, z: -6.9, rot: 1.2, collected: false },
-      { id: "c3", type: "coco", x: 5.5, z: -4.8, rot: 2.1, collected: false },
-      { id: "c4", type: "coco", x: 9.2, z: -0.6, rot: 0.9, collected: false },
-      { id: "c5", type: "coco", x: -25.1, z: -3.2, rot: 1.5, collected: false },
-      { id: "c6", type: "coco", x: 26.8, z: -4.4, rot: 0.7, collected: false },
-      { id: "w1", type: "wood", x: -11.4, z: -2.6, rot: 0.6, collected: false },
-      { id: "w2", type: "wood", x: 10.8, z: -3.4, rot: 2.2, collected: false },
-      { id: "w3", type: "wood", x: -14.2, z: -8.5, rot: 1.1, collected: false },
-      { id: "w4", type: "wood", x: 8.6, z: -12.4, rot: 2.7, collected: false },
-      { id: "w5", type: "wood", x: 14.4, z: -4.2, rot: 0.2, collected: false },
-      { id: "w6", type: "wood", x: -16.9, z: -4.5, rot: 1.7, collected: false },
-      { id: "w7", type: "wood", x: -21.5, z: -11.2, rot: 0.4, collected: false },
-      { id: "w8", type: "wood", x: 21.8, z: -12.4, rot: 1.9, collected: false },
-      { id: "w9", type: "wood", x: -12.0, z: -20.5, rot: 2.3, collected: false },
-      { id: "w10", type: "wood", x: 10.5, z: -23.0, rot: 0.9, collected: false },
-      { id: "l1", type: "leaf", x: -9.8, z: -4.4, rot: 0.3, collected: false },
-      { id: "l2", type: "leaf", x: -11.9, z: -9.5, rot: 1.6, collected: false },
-      { id: "l3", type: "leaf", x: 11.2, z: -8.1, rot: 2.5, collected: false },
-      { id: "l4", type: "leaf", x: 8.6, z: -2.8, rot: 0.8, collected: false },
-      { id: "l5", type: "leaf", x: -5.6, z: -4.9, rot: 1.9, collected: false },
-      { id: "l6", type: "leaf", x: -24.0, z: -7.5, rot: 1.2, collected: false },
-      { id: "l7", type: "leaf", x: 24.5, z: -9.8, rot: 2.8, collected: false },
-      { id: "l8", type: "leaf", x: 4.2, z: -22.2, rot: 0.5, collected: false },
-      { id: "a1", type: "aloe", x: 10.6, z: -4.2, rot: 0.4, collected: false },
-      { id: "a2", type: "aloe", x: -12.4, z: -4.8, rot: 1.5, collected: false },
-      { id: "a3", type: "aloe", x: 16.8, z: -13.5, rot: 2.2, collected: false },
-      { id: "a4", type: "aloe", x: -19.2, z: -14.2, rot: 0.9, collected: false },
-      { id: "a5", type: "aloe", x: 1.8, z: -18.5, rot: 2.8, collected: false },
-      { id: "st1", type: "stone", x: -12.6, z: 2.1, rot: 0.4, collected: false },
-      { id: "st2", type: "stone", x: 9.8, z: 2.9, rot: 1.7, collected: false },
-      { id: "st3", type: "stone", x: -24.5, z: -8.2, rot: 2.2, collected: false },
-      { id: "st4", type: "stone", x: 26.2, z: -11.4, rot: 0.9, collected: false },
-      { id: "ch1", type: "charcoal", x: CONFIG.survivorCampPos[0] + 0.5, z: CONFIG.survivorCampPos[1] + 0.4, rot: 0.3, collected: false },
-      { id: "fb1", type: "fiber", x: -7.2, z: -3.2, rot: 0.5, collected: false },
-      { id: "fb2", type: "fiber", x: 6.4, z: -2.6, rot: 1.4, collected: false },
-      { id: "fb3", type: "fiber", x: -16.5, z: -6.4, rot: 2.1, collected: false },
-      { id: "fb4", type: "fiber", x: 15.2, z: -9.8, rot: 0.8, collected: false },
-      { id: "fb5", type: "fiber", x: -24.0, z: -16.2, rot: 1.9, collected: false },
-      { id: "fb6", type: "fiber", x: 22.8, z: -19.4, rot: 2.7, collected: false },
-      { id: "l9", type: "leaf", x: -30.5, z: -12.4, rot: 0.6, collected: false },
-      { id: "l10", type: "leaf", x: -18.2, z: -26.5, rot: 1.8, collected: false },
-      { id: "l11", type: "leaf", x: 18.6, z: -27.2, rot: 2.4, collected: false },
-      { id: "l12", type: "leaf", x: 31.2, z: -16.8, rot: 1.1, collected: false },
-      { id: "l13", type: "leaf", x: -8.5, z: -34.0, rot: 0.4, collected: false },
-      { id: "l14", type: "leaf", x: 11.4, z: -36.5, rot: 2.1, collected: false },
-      { id: "st5", type: "stone", x: -35.8, z: -18.5, rot: 0.5, collected: false },
-      { id: "st6", type: "stone", x: 34.4, z: -6.2, rot: 1.3, collected: false },
-      { id: "st7", type: "stone", x: -6.5, z: -48.0, rot: 2.4, collected: false },
-      { id: "st8", type: "stone", x: 19.2, z: -41.5, rot: 0.8, collected: false },
-      { id: "a6", type: "aloe", x: -28.0, z: -22.5, rot: 1.2, collected: false },
-      { id: "a7", type: "aloe", x: 29.4, z: -24.0, rot: 0.7, collected: false },
-      { id: "a8", type: "aloe", x: -10.2, z: -28.8, rot: 2.5, collected: false },
-      { id: "fb7", type: "fiber", x: -32.2, z: -20.4, rot: 0.9, collected: false },
-      { id: "fb8", type: "fiber", x: 27.6, z: -15.8, rot: 1.6, collected: false },
-      { id: "fb9", type: "fiber", x: -14.8, z: -31.2, rot: 2.3, collected: false },
-      { id: "fb10", type: "fiber", x: 14.2, z: -32.5, rot: 0.4, collected: false }
-    ];
-
-    // +120 recursos repartidos por bioma en toda la gran isla (680×320 m)
-    for (let i = 0; i < 120; i++) {
-      const h = (n) => { const s = Math.sin(n * 12.9898 + 78.233) * 43758.5453; return s - Math.floor(s); };
-      const rx = -290 + h(i * 3.1 + 1.7) * 580;
-      const rz = -270 + h(i * 5.7 + 4.3) * 275;
-      if (Math.hypot(rx, rz) < 38) continue; // no amontonar en playa inicial
-      const ry = getTerrainHeight(rx, rz);
-      if (ry < 0.35) continue;
-      let type = "wood";
-      if (rz > -2) type = i % 3 === 0 ? "stone" : "coco";
-      else if (ry > 5.2) type = i % 3 === 0 ? "aloe" : (i % 2 === 0 ? "stone" : "charcoal");
-      else {
-        const types = ["wood", "leaf", "fiber", "aloe", "stone"];
-        type = types[i % types.length];
-      }
-      this.pickups.push({
-        id: `auto_${i}`,
-        type,
-        x: rx,
-        z: rz,
-        rot: h(i * 9.3) * Math.PI * 2,
-        collected: false
-      });
-    }
-
-    // Flora educativa: bayas silvestres (claros soleados) vs. bayas oscuras tóxicas (selva profunda)
-    for (let i = 0; i < 16; i++) {
-      const bx = -45 + ((i * 37.3 + 9.1) % 90);
-      const bz = -42 + ((i * 23.7 + 4.5) % 40);
-      if (getTerrainHeight(bx, bz) < 0.45) continue;
-      this.pickups.push({ id: `wb_${i}`, type: "wildBerry", x: bx, z: bz, rot: i * 0.9, collected: false });
-    }
-    for (let i = 0; i < 14; i++) {
-      const tx = (i % 2 === 0 ? 1 : -1) * (55 + ((i * 31.7) % 165));
-      const tz = -52 - ((i * 29.1) % 180);
-      if (getTerrainHeight(tx, tz) < 0.5) continue;
-      this.pickups.push({ id: `tb_${i}`, type: "toxicBerry", x: tx, z: tz, rot: i * 1.1, collected: false });
-    }
-
-    this.crabs = [
-      { x: -18, z: 5.8, baseX: -18, dir: 1, speed: 1.1, phase: 0.2 },
-      { x: -8, z: 6.1, baseX: -8, dir: -1, speed: 0.95, phase: 1.4 },
-      { x: 2, z: 6.3, baseX: 2, dir: 1, speed: 1.2, phase: 2.3 },
-      { x: 9.5, z: 5.9, baseX: 9.5, dir: -1, speed: 1.05, phase: 3.1 },
-      { x: 21, z: 5.7, baseX: 21, dir: 1, speed: 1.0, phase: 4.2 },
-      { x: 32, z: 6.0, baseX: 32, dir: -1, speed: 1.15, phase: 5.0 },
-      { x: -33, z: 5.6, baseX: -33, dir: 1, speed: 1.05, phase: 0.8 }
-    ];
-
-    this.boars = [
-      [-28, -32], [36, -42], [-90, -78], [98, -86],
-      [-145, -130], [155, -148], [-198, -195], [180, -225],
-      [-55, -110], [65, -118], [-125, -45], [135, -52],
-      [-230, -90], [235, -105], [-30, -165], [32, -185],
-      [-165, -230], [115, -195], [-265, -175], [260, -180],
-      [-85, -145], [88, -155]
-    ].map(([bx, bz], i) => ({ x: bx, z: bz, baseX: bx, baseZ: bz, angle: i * 1.1, speed: 2.3 + (i % 3) * 0.4, hp: 3, alive: true, hitCd: 0 }));
-
-    this.turtles = [
-      [-14, 3.2], [17, 3.4], [-62, 3.2], [58, 2.8], [-135, 3.5], [142, 3.1], [-210, 3.6],
-      [-38, 3.1], [34, 3.0], [-95, 3.3], [92, 2.9], [-172, 3.4], [178, 3.2],
-      [-245, 3.5], [242, 3.3], [-278, 3.2], [275, 3.1], [4, 3.6]
-    ].map(([tx, tz], i) => ({ x: tx, z: tz, baseX: tx, dir: i % 2 === 0 ? 1 : -1, speed: 0.42, hp: 2, alive: true }));
-
-    this.snakes = [
-      [-22, -19], [28, -24], [-52, -48], [66, -54],
-      [-115, -92], [122, -110], [168, -165], [-162, -142],
-      [-74, -28], [82, -34], [-185, -62], [192, -74],
-      [-45, -135], [48, -148], [-118, -185], [128, -192],
-      [-240, -145], [245, -138], [-15, -225], [22, -238]
-    ].map(([sx, sz], i) => ({ x: sx, z: sz, baseX: sx, baseZ: sz, angle: i * 0.9, biteCd: 0 }));
-
-    this.iguanas = [
-      [-18, -9], [21, -11], [-48, -22], [44, -26], [-82, -55], [78, -60],
-      [-132, -88], [138, -92], [-178, -148], [182, -152], [-62, -152], [64, -144],
-      [-212, -42], [218, -48], [-105, -218], [108, -225], [-25, -75], [28, -82]
-    ].map(([ix, iz], i) => ({ x: ix, z: iz, baseX: ix, baseZ: iz, angle: i * 1.4, hp: 2, alive: true, speed: 3.1 }));
-
-    this.monkeys = [
-      [-26, -18], [-22, -21], [34, -28], [-98, -48], [96, -52],
-      [-168, -158], [-162, -172], [158, -128], [-112, -122], [118, -162],
-      [-228, -122], [224, -118], [-58, -195], [62, -205]
-    ].map(([mx, mz], i) => ({ x: mx, z: mz, baseX: mx, baseZ: mz, angle: i * 0.8, callCd: 0, dropDone: false, hopPhase: i * 1.3 }));
-
-    this.secrets = [
-      { id: "compass", x: -31.5, z: 1.8, found: false, label: "Examinar brújula averiada" },
-      { id: "crate", x: 33.2, z: 2.4, found: false, label: "Abrir caja del naufragio" },
-      { id: "bottle", x: 0.8, z: -62.5, found: false, label: "Leer botella en la cima de la montaña" },
-      { id: "wreck", x: CONFIG.wreckCratePos[0], z: CONFIG.wreckCratePos[1], found: false, label: "Saquear restos del barco en el arrecife" },
-      { id: "survivors", x: CONFIG.survivorCampPos[0], z: CONFIG.survivorCampPos[1], found: false, label: "Examinar campamento abandonado" },
-      { id: "tribe", x: CONFIG.tribeTotemPos[0], z: CONFIG.tribeTotemPos[1], found: false, label: "Examinar tótem extraño" }
-    ];
-
-    this.fishes = [];
-    const speciesInfo = [
-      { name: "Sardina", pullDur: 0.65, zBase: 14, zStep: 5.5, speed: 0.38, r: 2.8, depth: -1.1 },
-      { name: "Pargo", pullDur: 1.15, zBase: 26, zStep: 6.5, speed: 0.52, r: 3.6, depth: -1.8 },
-      { name: "Pez loro", pullDur: 1.45, zBase: 38, zStep: 7.0, speed: 0.66, r: 4.2, depth: -2.5 },
-      { name: "Atún", pullDur: 2.15, zBase: 54, zStep: 8.5, speed: 0.88, r: 5.4, depth: -3.2 }
-    ];
-    for (let i = 0; i < 36; i++) {
-      const sp = i < 10 ? 0 : (i < 20 ? 1 : (i < 28 ? 2 : 3));
-      const meta = speciesInfo[sp];
-      this.fishes.push({
-        id: "fish_" + i,
-        species: sp,
-        name: meta.name,
-        pullDur: meta.pullDur,
-        cx: -42 + (i % 9) * 10.5,
-        cz: meta.zBase + ((i % 3) * meta.zStep),
-        r: meta.r + (i % 3) * 0.8,
-        speed: meta.speed + (i % 3) * 0.08,
-        angle: i * 0.85,
-        x: 0,
-        y: meta.depth - (i % 2) * 0.4,
-        z: meta.zBase,
-        caught: false
-      });
-    }
+    buildWorldDataView(this);
   }
 
   // ============================================================================
@@ -1924,8 +1751,8 @@ class NaufragoGame {
   buildHotbar() {
     this.dom.hotbar.textContent = "";
     this.slotEls = [];
-    const slotItems = ["coco", "wood", "leaf", "torch", "aloe", "fish"];
-    for (let i = 0; i < 6; i++) {
+    const slotItems = ["coco", "wood", "leaf", "torch", "aloe"];
+    for (let i = 0; i < 5; i++) {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "slot" + (slotItems[i] ? "" : " empty");
@@ -2034,6 +1861,26 @@ class NaufragoGame {
       this.dom.microIntro.addEventListener("click", () => this.finishMicroIntro());
     }
 
+    if (this.dom.btnInstallPwa) {
+      this.deferredInstallPrompt = null;
+      window.addEventListener("beforeinstallprompt", (ev) => {
+        ev.preventDefault();
+        this.deferredInstallPrompt = ev;
+        this.dom.btnInstallPwa.classList.remove("hidden");
+      });
+      window.addEventListener("appinstalled", () => {
+        this.deferredInstallPrompt = null;
+        this.dom.btnInstallPwa.classList.add("hidden");
+        this.showToast("Náufrago instalado como app offline.");
+      });
+      this.dom.btnInstallPwa.addEventListener("click", async () => {
+        if (!this.deferredInstallPrompt) return;
+        this.deferredInstallPrompt.prompt();
+        try { await this.deferredInstallPrompt.userChoice; } catch (_) {}
+        this.deferredInstallPrompt = null;
+        this.dom.btnInstallPwa.classList.add("hidden");
+      });
+    }
     if (this.dom.btnDeleteSave) {
       this.dom.btnDeleteSave.addEventListener("click", () => {
         if (!window.confirm("¿Seguro que quieres borrar la partida guardada?")) return;
@@ -2162,15 +2009,23 @@ class NaufragoGame {
       this.dom.btnDebug.classList.toggle("active", this.showDebug);
     });
 
-    // Panel admin/pruebas (?debug=1 o tecla F2)
+    // Panel admin/pruebas (?debug=1 o tecla F2) + botón táctil Adm solo con ?debug=1
     try {
       const qs = new URLSearchParams(window.location.search);
       if (qs.get("debug") === "1") {
         this.adminOpen = true;
         this.dom.adminPanel.classList.remove("hidden");
+        if (this.dom.btnAdminToggle) this.dom.btnAdminToggle.classList.remove("hidden");
       }
     } catch (_) {
       // ignore
+    }
+    if (this.dom.btnAdminToggle) {
+      this.dom.btnAdminToggle.addEventListener("click", () => {
+        this.adminOpen = !this.adminOpen;
+        this.dom.adminPanel.classList.toggle("hidden", !this.adminOpen);
+        this.dom.btnAdminToggle.classList.toggle("active", this.adminOpen);
+      });
     }
 
     this.dom.admRes.addEventListener("click", () => {
@@ -2611,7 +2466,7 @@ class NaufragoGame {
         }
       } else if (e.code.startsWith("Digit")) {
         const idx = Number(e.code.slice(5)) - 1;
-        if (idx >= 0 && idx < 6) this.selectHotbarSlot(idx);
+        if (idx >= 0 && idx < this.slotEls.length) this.selectHotbarSlot(idx);
       }
     });
 
@@ -3081,6 +2936,8 @@ class NaufragoGame {
     this.coldTimer = 0;
     this.coldExposure = 0;
     this.fireRainWarnTimer = 0;
+    this.stormDamageTimer = 0;
+    this.stormDamageDone = false;
     this.lastLoopErrMsg = "";
     this.lastLoopErrTime = 0;
     this.journalTab = "cronica";
@@ -3540,7 +3397,7 @@ class NaufragoGame {
         return;
       }
       this.dom.microIntroText.textContent = lines[idx];
-    }, 3100);
+    }, 5400);
   }
 
   finishMicroIntro() {
@@ -5570,11 +5427,15 @@ class NaufragoGame {
       }
     }
 
-    // Clima dinámico aleatorio (+ restos nuevos en la playa al despejar una Tormenta)
+    // Día 1 soleado y tranquilo para aprender; a partir del Día 2 entra el clima dinámico aleatorio
     this.weatherTimer -= dt;
     if (this.weatherTimer <= 0) {
-      const prevWeather = this.weather;
-      this.weatherTimer = 75 + Math.random() * 65;
+      if (this.day === 1) {
+        this.weather = "Soleado";
+        this.weatherTimer = 90;
+      } else {
+        const prevWeather = this.weather;
+        this.weatherTimer = 75 + Math.random() * 65;
       const hr = Math.floor(this.minutes / 60);
       const roll = Math.random();
       if (hr >= 11 && hr <= 15 && roll < 0.34) this.weather = "Calor extremo";
@@ -5607,6 +5468,7 @@ class NaufragoGame {
         }
       } else {
         this.showToast("El clima cambió: " + this.weather);
+      }
       }
     }
     const isRaining = this.weather === "Lluvia" || this.weather === "Tormenta";
@@ -5663,6 +5525,28 @@ class NaufragoGame {
           this.showToast(this.weather === "Lluvia" ? "La lluvia apagó la fogata (+1 Carbón)." : "La fogata se consumió (+1 Carbón). Vuelve a encenderla con E.");
         }
       }
+    }
+
+    // Daño parcial por tormentas prolongadas en refugios ligeros (nunca toca la cabaña grande)
+    if (this.state === STATES.PLAYING && !this.adminGod && this.weather === "Tormenta") {
+      this.stormDamageTimer = (this.stormDamageTimer || 0) + dt;
+      if (this.stormDamageTimer >= 55 && !this.stormDamageDone) {
+        this.stormDamageDone = true;
+        if (this.canopyBuilt) {
+          this.canopyBuilt = false;
+          this.canopyStage = 3;
+          this.scheduleSave(true);
+          this.showToast("La tormenta aflojó el techo del toldo solar. Repáralo con Hojas (E).");
+        } else if (this.flags.shelterBuilt) {
+          this.flags.shelterBuilt = false;
+          this.shelterStage = 5;
+          this.scheduleSave(true);
+          this.showToast("La tormenta aflojó 1 hoja del refugio lean-to. Repáralo con 1 Hoja (E).");
+        }
+      }
+    } else if (this.weather !== "Tormenta") {
+      this.stormDamageTimer = 0;
+      this.stormDamageDone = false;
     }
 
     // Proximidad a fogata para audio y daño real si pisas el fuego
@@ -5732,8 +5616,9 @@ class NaufragoGame {
       this.dom.damageVignette.style.opacity = vAlpha.toFixed(2);
     }
 
-    // Hora del día y degradación vital (día completo fijo en ~30 min reales)
-    this.advanceMinutes(CONFIG.minutesPerRealSec * dt);
+    // Hora del día y degradación vital (Día 1 más lento ~43 min; luego ~30 min reales)
+    const dayRate = this.day === 1 ? 0.55 : CONFIG.minutesPerRealSec;
+    this.advanceMinutes(dayRate * dt);
     const hatFactor = (this.inventory.palmHat || 0) > 0 ? 0.5 : 1.0;
     const moraleEnergyMult = (this.morale ?? 100) < 30 ? 1.2 : 1.0;
     const heatMult = (this.weather === "Calor extremo" && !this.shelteredNow && !this.inWater) ? (1 + 0.6 * hatFactor) : 1.0;
@@ -6748,19 +6633,70 @@ class NaufragoGame {
       }
     }
 
-    // Humo sutil sobre el ahumador activo (junto a this.campfirePos) + destello sobre huerto listo
+    // Indicadores discretos en mundo: ahumador (humo / listo), filtro (2 min), destilador solar (2 min) y huerto listo
     if (this.smokerBuilt && Math.hypot(this.campfirePos[0] + 2.2 - camX, this.campfirePos[1] - camZ) < 65) {
       const smxR = this.campfirePos[0] + 2.2;
       const smzR = this.campfirePos[1];
       const smyR = getTerrainHeight(smxR, smzR);
+      const smokerReady = Boolean(this.smokerItem) && this.smokerTimer <= 0;
+      const smokerBusy = Boolean(this.smokerItem) && this.smokerTimer > 0;
       this.bindFlatMesh(this.meshes.smoke);
-      for (let i = 0; i < 3; i++) {
-        const ph = (this.simTime * 0.25 + i / 3) % 1;
-        gl.uniform1f(this.locFlat.uTint, clamp(0.75 - ph * 0.35, 0.3, 0.78));
+      const count = smokerBusy ? 4 : 2;
+      for (let i = 0; i < count; i++) {
+        const ph = (this.simTime * (smokerBusy ? 0.42 : 0.22) + i / count) % 1;
+        gl.uniform1f(this.locFlat.uTint, clamp((smokerBusy ? 0.85 : 0.62) - ph * 0.35, 0.25, 0.86));
         mat4SetTRS(this.modelMat, smxR + Math.sin(this.simTime + i) * 0.14, smyR + 1.55 + ph * 2.2, smzR, 0.2 + ph * 0.25, 0.2 + ph * 0.2, 0.2 + ph * 0.25, ph * 2.0);
         gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
         gl.drawArrays(gl.TRIANGLES, 0, this.meshes.smoke.vertexCount);
         this.trisDrawn += this.meshes.smoke.triCount;
+      }
+      if (smokerReady) {
+        gl.uniform1f(this.locFlat.uTint, 0.82 + Math.sin(this.simTime * 5.2) * 0.18);
+        this.bindFlatMesh(this.meshes.flame);
+        mat4SetTRS(this.modelMat, smxR, smyR + 1.95 + Math.sin(this.simTime * 3.0) * 0.08, smzR, 0.18, 0.18, 0.18, this.simTime * 2.2);
+        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
+        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.flame.vertexCount);
+        this.trisDrawn += this.meshes.flame.triCount;
+      }
+    }
+    if (this.waterFilterBuilt && Math.hypot(CONFIG.waterFilterPos[0] - camX, CONFIG.waterFilterPos[1] - camZ) < 55) {
+      const [wfxR, wfzR] = CONFIG.waterFilterPos;
+      const wfyR = getTerrainHeight(wfxR, wfzR);
+      if ((this.waterFilterTimer || 0) > 0) {
+        const dp = (this.simTime * 0.9) % 1;
+        this.bindFlatMesh(this.meshes.smoke);
+        gl.uniform1f(this.locFlat.uTint, 0.72);
+        mat4SetTRS(this.modelMat, wfxR, wfyR + 0.92 - dp * 0.45, wfzR, 0.11, 0.15, 0.11, 0);
+        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
+        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.smoke.vertexCount);
+        this.trisDrawn += this.meshes.smoke.triCount;
+      } else {
+        gl.uniform1f(this.locFlat.uTint, 0.78 + Math.sin(this.simTime * 4.5) * 0.22);
+        this.bindFlatMesh(this.meshes.flame);
+        mat4SetTRS(this.modelMat, wfxR, wfyR + 1.48 + Math.sin(this.simTime * 2.8) * 0.07, wfzR, 0.14, 0.14, 0.14, this.simTime * 2.0);
+        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
+        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.flame.vertexCount);
+        this.trisDrawn += this.meshes.flame.triCount;
+      }
+    }
+    if (this.solarStillStage >= 3 && Math.hypot(CONFIG.solarStillPos[0] - camX, CONFIG.solarStillPos[1] - camZ) < 55) {
+      const [ssxR, sszR] = CONFIG.solarStillPos;
+      const ssyR = getTerrainHeight(ssxR, sszR);
+      if (this.solarStillTimer > 0 && this.nightFactor < 0.55 && this.weather !== "Tormenta") {
+        const sp = (this.simTime * 0.4) % 1;
+        this.bindFlatMesh(this.meshes.smoke);
+        gl.uniform1f(this.locFlat.uTint, 0.55 - sp * 0.35);
+        mat4SetTRS(this.modelMat, ssxR, ssyR + 0.35 + sp * 0.75, sszR, 0.16, 0.14, 0.16, sp * 1.6);
+        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
+        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.smoke.vertexCount);
+        this.trisDrawn += this.meshes.smoke.triCount;
+      } else if (this.solarStillTimer <= 0) {
+        gl.uniform1f(this.locFlat.uTint, 0.8 + Math.sin(this.simTime * 4.8) * 0.2);
+        this.bindFlatMesh(this.meshes.flame);
+        mat4SetTRS(this.modelMat, ssxR, ssyR + 0.78 + Math.sin(this.simTime * 3.0) * 0.06, sszR, 0.16, 0.16, 0.16, this.simTime * 2.1);
+        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
+        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.flame.vertexCount);
+        this.trisDrawn += this.meshes.flame.triCount;
       }
     }
     if (this.gardenStage === 3 && Math.hypot(CONFIG.gardenPos[0] - camX, CONFIG.gardenPos[1] - camZ) < 55) {
