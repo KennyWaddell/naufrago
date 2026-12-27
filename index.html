@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self';">
+  <meta name="theme-color" content="#1e6f8c">
+  <meta name="description" content="Juego web de supervivencia y bushcraft low-poly en primera persona.">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Náufrago · v1.4.0-beta</title>
+  <link rel="icon" type="image/svg+xml" href="./icon.svg">
+  <link rel="manifest" href="./manifest.json">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./game.js" defer></script>
+</head>
+<body>
+  <canvas id="game-canvas" aria-label="Escena 3D de la isla tropical"></canvas>
+
+  <!-- Overlay de Prólogo -->
+  <section id="prologue-overlay" class="overlay overlay-dark" aria-label="Prólogo">
+    <div class="prologue-box">
+      <h1 class="prologue-title">NÁUFRAGO</h1>
+      <p class="prologue-sub">v1.4.0-beta · Supervivencia tropical · M/V Christine</p>
+      <p id="save-summary" class="save-summary hidden"></p>
+      <div id="prologue-name-wrap" class="prologue-name-wrap">
+        <label for="player-name-input" class="prologue-name-label">Tu nombre o apodo (máx. 12)</label>
+        <input id="player-name-input" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Ej. Maximiliano / Napoleón" class="prologue-name-input">
+      </div>
+      <div class="prologue-lines" id="prologue-lines">
+        <p id="prologue-typewriter" class="prologue-typewriter" title="Haz clic para mostrar el texto completo"></p>
+      </div>
+      <div class="prologue-actions">
+        <button id="btn-continue" type="button" class="btn btn-primary hidden">Continuar partida</button>
+        <button id="btn-title-controls" type="button" class="btn btn-secondary hidden">Opciones / Controles</button>
+        <button id="btn-start" type="button" class="btn btn-primary">Comenzar prólogo</button>
+        <button id="btn-start-island" type="button" class="btn btn-secondary">Ir directo a la isla</button>
+        <button id="btn-delete-save" type="button" class="btn btn-danger hidden">Borrar partida</button>
+      </div>
+      <div id="prologue-keys" class="prologue-keys" aria-label="Controles rápidos">
+        <span class="p-key"><kbd>WASD</kbd> Mover</span>
+        <span class="p-key"><kbd>Shift</kbd> Correr</span>
+        <span class="p-key"><kbd>C</kbd> Agachar</span>
+        <span class="p-key"><kbd>Z</kbd> Zoom</span>
+        <span class="p-key"><kbd>E</kbd> Usar</span>
+        <span class="p-key"><kbd>G</kbd> Recetas</span>
+        <span class="p-key"><kbd>I</kbd> Inv.</span>
+        <span class="p-key"><kbd>P</kbd> Pausa</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- Efecto párpados al despertar por primera vez -->
+  <div id="eyelids" class="eyelids hidden" aria-hidden="true">
+    <div class="eyelid eyelid-top"></div>
+    <div class="eyelid eyelid-bottom"></div>
+  </div>
+
+  <!-- HUD del prólogo jugable en el M/V Christine -->
+  <div id="ship-hud" class="ship-hud hidden" aria-live="polite">
+    <div class="ship-obj-panel">
+      <span class="ship-tag">M/V CHRISTINE · 03:04 · TORMENTA</span>
+      <div id="ship-objective" class="ship-objective">Sal de tu camarote y habla con el Capitán en el puente</div>
+    </div>
+    <div class="ship-top-right">
+      <button id="btn-ship-pause" type="button" class="hud-btn" title="Pausa y ajustes (P / Esc)">Pausa</button>
+      <button id="btn-ship-mute" type="button" class="hud-btn" title="Sonido (M)">Sonido</button>
+      <button id="btn-ship-quality" type="button" class="hud-btn" title="Calidad gráfica">Normal</button>
+      <button id="btn-skip-ship" type="button" class="hud-btn" title="Ir directo a la isla">Saltar prólogo</button>
+    </div>
+    <div class="crosshair" aria-hidden="true"></div>
+    <div id="ship-prompt" class="interact-prompt hidden"></div>
+    <div id="ship-dialogue" class="ship-dialogue hidden">
+      <strong id="ship-speaker" class="ship-speaker"></strong>
+      <p id="ship-text" class="ship-text"></p>
+    </div>
+  </div>
+  <div id="lightning-flash" class="lightning-flash" aria-hidden="true"></div>
+
+  <!-- Viñeta roja de daño / quemadura y azul de frío -->
+  <div id="damage-vignette" class="damage-vignette" aria-hidden="true"></div>
+  <div id="cold-vignette" class="cold-vignette" aria-hidden="true"></div>
+
+  <!-- HUD -->
+  <div id="hud" class="hud hidden" aria-live="polite">
+    <!-- Superior izquierda: Título, reloj y vitales -->
+    <aside class="hud-panel hud-top-left">
+      <div class="hud-header">
+        <span class="hud-title">NÁUFRAGO · v1.4.0-beta</span>
+      </div>
+      <div id="hud-clock" class="hud-clock">DÍA 1 · 08:30 · Soleado</div>
+      <div class="vitals">
+        <div class="vital-row">
+          <span class="vital-label">Salud</span>
+          <div class="bar-track"><div id="bar-health" class="bar-fill bar-health"></div></div>
+          <span id="val-health" class="vital-val">100</span>
+        </div>
+        <div class="vital-row">
+          <span class="vital-label">Energía</span>
+          <div class="bar-track"><div id="bar-energy" class="bar-fill bar-energy"></div></div>
+          <span id="val-energy" class="vital-val">100</span>
+        </div>
+        <div class="vital-row">
+          <span class="vital-label">Hambre</span>
+          <div class="bar-track"><div id="bar-hunger" class="bar-fill bar-hunger"></div></div>
+          <span id="val-hunger" class="vital-val">100</span>
+        </div>
+        <div class="vital-row">
+          <span class="vital-label">Sed</span>
+          <div class="bar-track"><div id="bar-thirst" class="bar-fill bar-thirst"></div></div>
+          <span id="val-thirst" class="vital-val">100</span>
+        </div>
+        <div id="oxygen-row" class="vital-row hidden">
+          <span class="vital-label">O₂</span>
+          <div class="bar-track"><div id="bar-oxygen" class="bar-fill bar-oxygen"></div></div>
+          <span id="val-oxygen" class="vital-val">100</span>
+        </div>
+        <div id="warmth-row" class="vital-row hidden">
+          <span class="vital-label">Calor</span>
+          <div class="bar-track"><div id="bar-warmth" class="bar-fill bar-warmth"></div></div>
+          <span id="val-warmth" class="vital-val">100</span>
+        </div>
+        <div id="wetness-row" class="vital-row hidden">
+          <span class="vital-label">Humedad</span>
+          <div class="bar-track"><div id="bar-wetness" class="bar-fill bar-wetness"></div></div>
+          <span id="val-wetness" class="vital-val">0</span>
+        </div>
+        <div id="morale-row" class="vital-row hidden">
+          <span class="vital-label">Moral</span>
+          <div class="bar-track"><div id="bar-morale" class="bar-fill bar-morale"></div></div>
+          <span id="val-morale" class="vital-val">100</span>
+        </div>
+      </div>
+      <div id="hud-conditions" class="hud-conditions hidden" aria-live="polite"></div>
+    </aside>
+
+    <!-- Superior derecha: Acciones rápidas -->
+    <div class="hud-top-right">
+      <button id="btn-pause" type="button" class="hud-btn" title="Pausar juego (P / Esc)">Pausa</button>
+      <button id="btn-map" type="button" class="hud-btn hidden" title="Abrir Mapa (K)">Mapa</button>
+      <button id="btn-guide" type="button" class="hud-btn" title="Guía de construcción (G / R)">Recetas</button>
+      <button id="btn-inventory" type="button" class="hud-btn" title="Abrir Inventario (I)">Inv.</button>
+      <button id="btn-journal" type="button" class="hud-btn" title="Abrir Diario personal (J / Tab)">Diario</button>
+      <button id="btn-mute" type="button" class="hud-btn" title="Silenciar audio (M)">Sonido</button>
+      <button id="btn-hand" type="button" class="hud-btn" title="Ocultar / mostrar mano (H)">Mano</button>
+      <button id="btn-quality" type="button" class="hud-btn" title="Cambiar calidad gráfica">Normal</button>
+      <button id="btn-debug" type="button" class="hud-btn" title="Mostrar FPS y triángulos">FPS</button>
+    </div>
+
+    <!-- Panel debug ligero -->
+    <div id="debug-panel" class="debug-panel hidden" aria-hidden="true">0 FPS · 0 tris</div>
+
+    <!-- Panel admin/pruebas (?debug=1 o F2) -->
+    <aside id="admin-panel" class="admin-panel hidden" aria-label="Panel de pruebas">
+      <div class="admin-title">Pruebas (?debug)</div>
+      <div class="admin-grid">
+        <button id="adm-res" type="button" class="hud-btn">+5 Recursos</button>
+        <button id="adm-food" type="button" class="hud-btn">+5 Comida/Vendas</button>
+        <button id="adm-heal" type="button" class="hud-btn">Curar 100%</button>
+        <button id="adm-hurt" type="button" class="hud-btn">Probar Herida/Frío</button>
+        <button id="adm-time" type="button" class="hud-btn">+3 horas</button>
+        <button id="adm-night" type="button" class="hud-btn">Ir a Noche</button>
+        <button id="adm-weather" type="button" class="hud-btn">Clima +</button>
+        <button id="adm-build" type="button" class="hud-btn">Construir todo</button>
+        <button id="adm-gear" type="button" class="hud-btn">Todas Herram.</button>
+        <button id="adm-tp-beach" type="button" class="hud-btn">TP Playa</button>
+        <button id="adm-tp-camp" type="button" class="hud-btn">TP Campam.</button>
+        <button id="adm-tp-totem" type="button" class="hud-btn">TP Tótem</button>
+        <button id="adm-tp-peak" type="button" class="hud-btn">TP Montaña</button>
+        <button id="adm-fly" type="button" class="hud-btn">Volar x6</button>
+        <button id="adm-god" type="button" class="hud-btn">Godmode</button>
+        <button id="adm-scare" type="button" class="hud-btn">Probar susto</button>
+      </div>
+    </aside>
+
+    <!-- Notificación breve de evento / Bitácora -->
+    <div id="toast" class="toast hidden" role="status"></div>
+
+    <!-- Subtítulo atmosférico para transmisiones de Radio VHF -->
+    <div id="radio-subtitle" class="radio-subtitle hidden" role="status" aria-live="polite">
+      <span class="radio-tag">CANAL 16 · VHF · M/V CHRISTINE</span>
+      <p id="radio-subtitle-text" class="radio-subtitle-text"></p>
+    </div>
+
+    <!-- Centro: Mira y prompt contextual -->
+    <div id="crosshair" class="crosshair" aria-hidden="true"></div>
+    <div id="interact-prompt" class="interact-prompt hidden"></div>
+    <div id="hold-progress" class="hold-progress hidden" aria-hidden="true">
+      <div id="hold-progress-fill" class="hold-progress-fill"></div>
+    </div>
+
+    <!-- Aviso Pointer Lock en PC -->
+    <div id="click-hint" class="click-hint hidden">Haz clic para mirar alrededor</div>
+
+    <!-- Centro inferior: Barra rápida de 6 slots -->
+    <nav id="hotbar" class="hotbar" aria-label="Inventario rápido"></nav>
+
+    <!-- Controles táctiles (solo touch) -->
+    <div id="touch-controls" class="touch-controls hidden">
+      <div id="joystick-zone" class="joystick-zone" aria-label="Joystick de movimiento">
+        <div id="joystick-base" class="joystick-base">
+          <div id="joystick-knob" class="joystick-knob"></div>
+        </div>
+      </div>
+      <div id="look-zone" class="look-zone" aria-label="Zona para girar la cámara"></div>
+      <button id="btn-touch-action" type="button" class="touch-action-btn hidden">E</button>
+    </div>
+  </div>
+
+  <!-- Modal Pausa -->
+  <section id="pause-modal" class="overlay overlay-blur hidden" role="dialog" aria-modal="true" aria-labelledby="pause-heading">
+    <div class="pause-card">
+      <h2 id="pause-heading" class="prologue-title pause-title">PAUSA</h2>
+      <p class="pause-sub">Partida en espera · P o Esc para volver</p>
+      <div class="pause-actions">
+        <button id="btn-resume" type="button" class="btn btn-primary">Reanudar</button>
+        <button id="btn-pause-wait" type="button" class="btn btn-secondary">Esperar 2 h (fuego/refugio)</button>
+        <button id="btn-pause-journal" type="button" class="btn btn-secondary">Diario personal</button>
+        <button id="btn-pause-controls" type="button" class="btn btn-secondary">Controles</button>
+        <button id="btn-pause-mute" type="button" class="btn btn-secondary">Sonido: Activo</button>
+        <button id="btn-pause-quality" type="button" class="btn btn-secondary">Calidad: Normal</button>
+        <button id="btn-pause-pace" type="button" class="btn btn-secondary">Ritmo: Clásico (18 min)</button>
+        <button id="btn-pause-restart" type="button" class="btn btn-danger">Reiniciar partida</button>
+      </div>
+      <p id="pause-version" class="pause-version">Versión v1.4.0-beta</p>
+    </div>
+  </section>
+
+  <!-- Modal Guía de Construcción / Recetas -->
+  <section id="guide-modal" class="overlay overlay-blur hidden" role="dialog" aria-modal="true" aria-labelledby="guide-heading">
+    <div class="journal-card">
+      <div class="journal-head">
+        <h2 id="guide-heading">Guía de construcción y recetas</h2>
+        <button id="btn-guide-close" type="button" class="hud-btn">Cerrar</button>
+      </div>
+      <div id="guide-list" class="journal-entries"></div>
+    </div>
+  </section>
+
+  <!-- Modal Mapa -->
+  <section id="map-modal" class="overlay overlay-blur hidden" role="dialog" aria-modal="true" aria-labelledby="map-heading">
+    <div class="journal-card map-card">
+      <div class="journal-head">
+        <h2 id="map-heading">Mapa de la isla</h2>
+        <button id="btn-map-close" type="button" class="hud-btn">Cerrar</button>
+      </div>
+      <canvas id="map-canvas" width="360" height="270" class="map-canvas"></canvas>
+      <p class="map-legend">Blanco: tú y rumbo · Rojo: fogata · Verde: refugio/cabaña · Amarillo: barco y hallazgos · Azul: arroyo</p>
+    </div>
+  </section>
+
+  <!-- Modal Inventario -->
+  <section id="inventory-modal" class="overlay overlay-blur hidden" role="dialog" aria-modal="true" aria-labelledby="inventory-heading">
+    <div class="journal-card">
+      <div class="journal-head">
+        <h2 id="inventory-heading">Inventario</h2>
+        <button id="btn-inventory-close" type="button" class="hud-btn">Cerrar</button>
+      </div>
+      <div class="inv-scroll">
+        <div id="inventory-grid" class="inv-grid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Modal Controles y Opciones -->
+  <section id="controls-modal" class="overlay overlay-blur hidden" role="dialog" aria-modal="true" aria-labelledby="controls-heading">
+    <div class="journal-card">
+      <div class="journal-head">
+        <h2 id="controls-heading">Controles y opciones</h2>
+        <button id="btn-controls-close" type="button" class="hud-btn">Cerrar</button>
+      </div>
+      <div class="inv-scroll">
+        <div class="controls-opts">
+          <button id="btn-ctrl-mute" type="button" class="btn btn-secondary">Sonido: Activo</button>
+          <button id="btn-ctrl-quality" type="button" class="btn btn-secondary">Calidad: Normal</button>
+          <button id="btn-ctrl-pace" type="button" class="btn btn-secondary">Ritmo: Clásico (18 min)</button>
+          <button id="btn-export-save" type="button" class="btn btn-secondary">Exportar .json</button>
+          <button id="btn-import-save" type="button" class="btn btn-secondary">Importar .json</button>
+          <input id="input-import-save" type="file" accept=".json,application/json" class="hidden" aria-label="Seleccionar archivo de guardado JSON">
+        </div>
+        <div class="inv-keys-grid">
+          <div class="key-chip"><kbd>WASD</kbd><span>Moverse</span></div>
+          <div class="key-chip"><kbd>Shift</kbd><span>Correr</span></div>
+          <div class="key-chip"><kbd>C</kbd><span>Agachar / Bucear</span></div>
+          <div class="key-chip"><kbd>Espacio</kbd><span>Subir en el agua</span></div>
+          <div class="key-chip"><kbd>Z / Der.</kbd><span>Zoom</span></div>
+          <div class="key-chip"><kbd>Clic izq.</kbd><span>Estocada con lanza</span></div>
+          <div class="key-chip"><kbd>E</kbd><span>Interactuar mundo</span></div>
+          <div class="key-chip"><kbd>F</kbd><span>Usar barra rápida</span></div>
+          <div class="key-chip"><kbd>T</kbd><span>Encender antorcha</span></div>
+          <div class="key-chip"><kbd>H</kbd><span>Ocultar mano</span></div>
+          <div class="key-chip"><kbd>X</kbd><span>Soltar objeto</span></div>
+          <div class="key-chip"><kbd>B</kbd><span>Mover estructura aquí</span></div>
+          <div class="key-chip"><kbd>Q</kbd><span>Esperar 2 h (fuego/refugio)</span></div>
+          <div class="key-chip"><kbd>N</kbd><span>Colocar baliza (2 Piedra)</span></div>
+          <div class="key-chip"><kbd>G / R</kbd><span>Recetas</span></div>
+          <div class="key-chip"><kbd>I</kbd><span>Inventario</span></div>
+          <div class="key-chip"><kbd>K</kbd><span>Mapa</span></div>
+          <div class="key-chip"><kbd>J / Tab</kbd><span>Diario personal</span></div>
+          <div class="key-chip"><kbd>P / Esc</kbd><span>Pausa / Volver</span></div>
+          <div class="key-chip"><kbd>M</kbd><span>Silenciar</span></div>
+          <div class="key-chip"><kbd>1-6</kbd><span>Seleccionar barra</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Modal Bitácora -->
+  <section id="journal-modal" class="overlay overlay-blur hidden" role="dialog" aria-modal="true" aria-labelledby="journal-heading">
+    <div class="journal-card">
+      <div class="journal-head">
+        <h2 id="journal-heading">Diario personal</h2>
+        <button id="btn-journal-close" type="button" class="hud-btn">Cerrar</button>
+      </div>
+      <div class="journal-tabs" role="tablist" aria-label="Secciones del diario">
+        <button type="button" class="jtab-btn active" data-jtab="cronica" role="tab" aria-selected="true">Crónica</button>
+        <button type="button" class="jtab-btn" data-jtab="pistas" role="tab" aria-selected="false">Pistas</button>
+        <button type="button" class="jtab-btn" data-jtab="manual" role="tab" aria-selected="false">Manual de campo</button>
+      </div>
+      <div id="journal-entries" class="journal-entries"></div>
+    </div>
+  </section>
+
+  <!-- Overlay Victoria / Rescate -->
+  <section id="victory-overlay" class="overlay overlay-dark hidden" role="dialog" aria-modal="true" aria-labelledby="victory-title">
+    <div class="prologue-box">
+      <h2 id="victory-title" class="prologue-title">Señal recibida</h2>
+      <p id="victory-summary" class="prologue-line visible">La radio VHF respondió entre estática: un guardacostas captó tu Mayday. El rescate está en camino.</p>
+      <div class="prologue-actions">
+        <button id="btn-victory-continue" type="button" class="btn btn-primary">Seguir sobreviviendo</button>
+        <button id="btn-victory-restart" type="button" class="btn btn-secondary">Volver a empezar</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Overlay Game Over -->
+  <section id="gameover-overlay" class="overlay overlay-dark hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+    <div class="prologue-box">
+      <h2 id="gameover-title" class="prologue-title">Sin fuerzas</h2>
+      <p id="gameover-summary" class="prologue-line visible">La isla reclamó tu último aliento.</p>
+      <div class="prologue-actions">
+        <button id="btn-restart" type="button" class="btn btn-primary">Volver a empezar</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Micro-intro atmosférica al entrar directo a la isla -->
+  <section id="micro-intro" class="overlay overlay-dark hidden" role="dialog" aria-modal="true" aria-label="Introducción M/V Christine">
+    <div class="prologue-box micro-intro-box">
+      <span class="ship-tag">M/V CHRISTINE · 03:18 · ÚLTIMA SEÑAL MAYDAY</span>
+      <p id="micro-intro-text" class="micro-intro-text"></p>
+      <p class="micro-intro-skip">Pulsa clic, Espacio o Enter para omitir</p>
+    </div>
+  </section>
+
+  <!-- Fallback WebGL -->
+  <section id="webgl-error" class="overlay overlay-dark hidden" role="alert">
+    <div class="prologue-box">
+      <h2 class="prologue-title">WebGL no disponible</h2>
+      <p class="prologue-line visible">Este navegador o dispositivo no pudo inicializar WebGL 1.0.</p>
+    </div>
+  </section>
+</body>
+</html>

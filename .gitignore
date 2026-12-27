@@ -1,0 +1,11 @@
+.env
+.env.*
+!.env.example
+*.bak
+*.log
+*.pem
+*.key
+cookies.txt
+.DS_Store
+Thumbs.db
+node_modules/

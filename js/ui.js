@@ -1,0 +1,598 @@
+import { CONFIG, ITEM_META, createItemIconSvg } from "./config.js";
+import { clamp, getTerrainHeight, getStreamXAt } from "./math.js";
+
+// ============================================================================
+// MÓDULO DE VISTAS UI (Guía de recetas, Mapa e Inventario — CERO innerHTML)
+// ============================================================================
+
+export function renderGuideView(game) {
+  game.dom.guideList.textContent = "";
+  const w = game.inventory.wood || 0;
+  const l = game.inventory.leaf || 0;
+  const f = game.inventory.fiber || 0;
+  const st = game.inventory.stone || 0;
+  const r = game.inventory.rope || 0;
+  const ch = game.inventory.charcoal || 0;
+  const al = game.inventory.aloe || 0;
+
+  const sections = [
+    {
+      title: "Supervivencia y salud",
+      items: [
+        {
+          icon: "rope",
+          title: "Cuerda trenzada",
+          desc: "Base para herramientas como el hacha.",
+          costs: [{ n: "Fibra", have: f, need: 2 }],
+          ready: f >= 2,
+          craft: () => {
+            game.inventory.fiber -= 2;
+            game.inventory.rope = clamp((game.inventory.rope || 0) + 1, 0, 99);
+            game.audio.playPickup(true);
+            game.showToast("+1 Cuerda trenzada.");
+          }
+        },
+        {
+          icon: "bandage",
+          title: "Venda limpia",
+          desc: "Cura heridas y quemaduras (+28 Salud).",
+          costs: [{ n: "Fibra", have: f, need: 2 }, { n: "Aloe", have: al, need: 1 }],
+          ready: f >= 2 && al >= 1,
+          craft: () => {
+            game.inventory.fiber -= 2;
+            game.inventory.aloe -= 1;
+            game.inventory.bandage = clamp((game.inventory.bandage || 0) + 1, 0, 99);
+            game.audio.playPickup(true);
+            game.showToast("+1 Venda limpia creada.");
+          }
+        }
+      ]
+    },
+    {
+      title: "Herramientas",
+      items: [
+        {
+          icon: "torch",
+          title: "Antorcha de mano (T)",
+          desc: "Requiere estar junto a una fogata encendida.",
+          costs: [{ n: "Madera", have: w, need: 1 }, { n: "Hoja", have: l, need: 1 }],
+          ready: game.flags.campfireLit && w >= 1 && l >= 1 && Math.hypot(game.player.x - game.campfirePos[0], game.player.z - game.campfirePos[1]) <= 4.2,
+          craft: () => { game.toggleGuide(false); game.toggleTorch(); },
+          craftLabel: "Prender"
+        },
+        {
+          icon: "spear",
+          title: "Lanza de madera",
+          desc: "Más alcance de pesca. Clic izq. / E para estocada.",
+          costs: [{ n: "Madera", have: w, need: 2 }, { n: "Hoja", have: l, need: 1 }],
+          ready: (game.inventory.spear || 0) < 1 && w >= 2 && l >= 1,
+          owned: (game.inventory.spear || 0) > 0,
+          craft: () => {
+            game.inventory.wood -= 2;
+            game.inventory.leaf -= 1;
+            game.inventory.spear = 1;
+            game.audio.playPickup(true);
+            game.showToast("Fabricaste una Lanza de madera.");
+          }
+        },
+        {
+          icon: "axe",
+          title: "Hacha rústica",
+          desc: "Permite talar árboles con E (+Madera y +Hoja).",
+          costs: [{ n: "Madera", have: w, need: 2 }, { n: "Piedra", have: st, need: 2 }, { n: "Cuerda", have: r, need: 1 }],
+          ready: (game.inventory.axe || 0) < 1 && w >= 2 && st >= 2 && r >= 1,
+          owned: (game.inventory.axe || 0) > 0,
+          craft: () => {
+            game.inventory.wood -= 2;
+            game.inventory.stone -= 2;
+            game.inventory.rope -= 1;
+            game.inventory.axe = 1;
+            game.audio.playPickup(true);
+            game.showToast("Fabricaste un Hacha rústica.");
+          }
+        },
+        {
+          icon: "fishingRod",
+          title: "Caña de pescar",
+          desc: "Pesca desde la orilla o mar abierto (mantén E según el pez).",
+          costs: [{ n: "Madera", have: w, need: 1 }, { n: "Cuerda", have: r, need: 1 }, { n: "Hoja", have: l, need: 1 }],
+          ready: (game.inventory.fishingRod || 0) < 1 && w >= 1 && r >= 1 && l >= 1,
+          owned: (game.inventory.fishingRod || 0) > 0,
+          craft: () => {
+            game.inventory.wood -= 1;
+            game.inventory.rope -= 1;
+            game.inventory.leaf -= 1;
+            game.inventory.fishingRod = 1;
+            game.audio.playPickup(true);
+            game.showToast("Fabricaste una Caña de pescar.");
+          }
+        },
+        {
+          icon: "map",
+          title: "Mapa de la isla (K)",
+          desc: "Muestra terreno explorado, arroyo y restos.",
+          costs: [{ n: "Hoja", have: l, need: 1 }],
+          ready: (game.inventory.map || 0) < 1 && l >= 1,
+          owned: (game.inventory.map || 0) > 0,
+          craft: () => {
+            game.inventory.leaf -= 1;
+            game.inventory.map = 1;
+            game.dom.btnMap.classList.remove("hidden");
+            game.audio.playPickup(true);
+            game.showToast("Mapa dibujado. Pulsa K para abrirlo.");
+          }
+        },
+        {
+          icon: "palmHat",
+          title: "Sombrero de palma",
+          desc: "Reduce a la mitad el desgaste de Sed y Energía bajo Calor extremo.",
+          costs: [{ n: "Hoja", have: l, need: 4 }, { n: "Cuerda", have: r, need: 1 }],
+          ready: (game.inventory.palmHat || 0) < 1 && l >= 4 && r >= 1,
+          owned: (game.inventory.palmHat || 0) > 0,
+          craft: () => {
+            game.inventory.leaf -= 4;
+            game.inventory.rope -= 1;
+            game.inventory.palmHat = 1;
+            game.audio.playPickup(true);
+            game.showToast("Tejiste un Sombrero de palma contra el Calor extremo.");
+          }
+        },
+        {
+          icon: "canteen",
+          title: "Cantimplora (4 tomas)",
+          desc: "Lleva agua segura en expediciones (recárgala con Agua hervida).",
+          costs: [{ n: "Cuerda", have: r, need: 2 }, { n: "Fibra", have: game.inventory.fiber || 0, need: 2 }, { n: "Madera", have: w, need: 1 }],
+          ready: (game.inventory.canteen || 0) < 1 && r >= 2 && (game.inventory.fiber || 0) >= 2 && w >= 1,
+          owned: (game.inventory.canteen || 0) > 0,
+          craft: () => {
+            game.inventory.rope -= 2;
+            game.inventory.fiber -= 2;
+            game.inventory.wood -= 1;
+            game.inventory.canteen = 1;
+            game.canteenCharges = 0;
+            game.audio.playPickup(true);
+            game.showToast("Fabricaste una Cantimplora. Úsala desde Inventario (I).");
+          }
+        },
+        {
+          icon: "stone",
+          title: "Baliza de ruta (N)",
+          desc: "Coloca una pila de piedras guía donde estás (máx. 12).",
+          costs: [{ n: "Piedra", have: game.inventory.stone || 0, need: 2 }],
+          ready: (game.inventory.stone || 0) >= 2 && (game.cairns || []).length < 12,
+          craft: () => { game.toggleGuide(false); game.placeCairnHere(); }
+        }
+      ]
+    },
+    {
+      title: "Construcción (pulsa B o 'Colocar aquí')",
+      items: [
+        { icon: "torch", title: "Fogata (4 etapas)", desc: "Yesca + 2 troncos + mantener E 1.5 s para encender.", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Hoja", have: l, need: 1 }], ready: w >= 2 && l >= 1, canAction: game.campfireStage < 4, owned: game.campfireStage >= 4, craftLabel: "Colocar aquí", craft: () => { game.toggleGuide(false); game.placeStructureHere("campfire"); } },
+        { icon: "wood", title: "Refugio lean-to (6 etapas)", desc: "Primer hogar básico para descansar y guardar (pulsa B).", costs: [{ n: "Madera", have: w, need: 3 }, { n: "Hoja", have: l, need: 3 }], ready: w >= 3 && l >= 3, canAction: !game.flags.shelterBuilt, owned: game.flags.shelterBuilt, craftLabel: "Colocar aquí", craft: () => { game.toggleGuide(false); game.placeStructureHere("shelter"); } },
+        { icon: "leaf", title: "Toldo solar (4 etapas)", desc: "Techo abierto contra Calor extremo (sin paredes).", costs: [{ n: "Madera", have: w, need: 4 }, { n: "Hoja", have: l, need: 4 }], ready: w >= 4 && l >= 4, canAction: !game.canopyBuilt, owned: game.canopyBuilt, craftLabel: "Colocar aquí", craft: () => { game.toggleGuide(false); game.placeStructureHere("canopy"); } },
+        { icon: "stone", title: "Filtro de agua (arroyo)", desc: "Agua limpia (+68 Sed, +8 Salud). Se activa al reunir todo.", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Piedra", have: st, need: 2 }, { n: "Carbón", have: ch, need: 1 }], ready: w >= 2 && st >= 2 && ch >= 1, owned: game.waterFilterBuilt },
+        { icon: "smokedFish", title: "Ahumador (junto a fogata)", desc: "Conserva carne y pescado crudos para que no se pudran.", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Cuerda", have: r, need: 1 }], ready: w >= 2 && r >= 1, owned: game.smokerBuilt },
+        { icon: "wood", title: "Paravientos (junto a fogata)", desc: "Protege la fogata del Viento fuerte (-60% consumo) y de la lluvia.", costs: [{ n: "Madera", have: w, need: 3 }, { n: "Cuerda", have: r, need: 1 }], ready: w >= 3 && r >= 1, owned: game.windbreakBuilt },
+        { icon: "wildBerry", title: "Huerto básico (arroyo)", desc: "Planta, riega (o lluvia) y cosecha +3 Bayas +1 Aloe.", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Fibra", have: game.inventory.fiber || 0, need: 2 }], ready: w >= 2 && (game.inventory.fiber || 0) >= 2, owned: game.gardenStage > 0 },
+        { icon: "wood", title: "Cabaña grande (8 etapas)", desc: game.flags.shelterBuilt ? "Paredes, ventanas, puerta, cama y chimenea." : "Requiere construir primero el refugio lean-to.", costs: [{ n: "Madera", have: w, need: 20 }, { n: "Hoja", have: l, need: 16 }], ready: game.flags.shelterBuilt && w >= 20 && l >= 16, canAction: !game.cabinBuilt && game.flags.shelterBuilt, owned: game.cabinBuilt, craftLabel: "Colocar aquí", craft: () => { game.toggleGuide(false); game.placeStructureHere("cabin"); } }
+      ]
+    }
+  ];
+
+  for (const sec of sections) {
+    const heading = document.createElement("p");
+    heading.className = "recipe-section-title";
+    heading.textContent = sec.title;
+    game.dom.guideList.appendChild(heading);
+
+    for (const rec of sec.items) {
+      const row = document.createElement("div");
+      row.className = "recipe-row" + (rec.ready ? " ready" : "");
+      row.appendChild(createItemIconSvg(rec.icon));
+
+      const mid = document.createElement("div");
+      const h = document.createElement("h3");
+      h.className = "recipe-title";
+      h.textContent = rec.title;
+      const p = document.createElement("p");
+      p.className = "recipe-desc";
+      p.textContent = rec.desc;
+      mid.appendChild(h);
+      mid.appendChild(p);
+
+      const right = document.createElement("div");
+      right.className = "recipe-actions-col";
+      const cost = document.createElement("div");
+      cost.className = "recipe-cost";
+      for (const c of rec.costs) {
+        const pill = document.createElement("span");
+        pill.className = "cost-pill" + (c.have >= c.need ? " ok" : "");
+        pill.textContent = `${c.n}: ${c.have} / ${c.need}`;
+        cost.appendChild(pill);
+      }
+      right.appendChild(cost);
+
+      if (rec.craft) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "recipe-craft-btn";
+        btn.textContent = rec.owned ? "Listo" : (rec.craftLabel || "Crear");
+        btn.disabled = Boolean(rec.owned || !(rec.canAction ?? rec.ready));
+        btn.addEventListener("click", () => {
+          rec.craft();
+          game.updateHotbarUI();
+          game.renderGuide();
+          game.scheduleSave(true);
+        });
+        right.appendChild(btn);
+      }
+
+      row.appendChild(mid);
+      row.appendChild(right);
+      game.dom.guideList.appendChild(row);
+    }
+  }
+}
+
+export function renderMapView(game) {
+  const c = game.dom.mapCanvas;
+  if (!c) return;
+  const ctx = c.getContext("2d");
+  const w = c.width;
+  const h = c.height;
+  const minX = -340, spanX = 680, minZ = -320, spanZ = 480;
+  const mapX = (wx) => ((wx - minX) / spanX) * w;
+  const mapZ = (wz) => ((wz - minZ) / spanZ) * h;
+
+  const cols = 48, rows = 36;
+  const cw = w / cols, ch = h / rows;
+  for (let r = 0; r < rows; r++) {
+    const wz = minZ + ((r + 0.5) / rows) * spanZ;
+    for (let col = 0; col < cols; col++) {
+      if (!game.mapFog[r * cols + col]) {
+        ctx.fillStyle = "#0e1d24";
+        ctx.fillRect(col * cw, r * ch, cw + 0.5, ch + 0.5);
+        continue;
+      }
+      const wx = minX + ((col + 0.5) / cols) * spanX;
+      const y = getTerrainHeight(wx, wz);
+      if (Math.abs(wx - getStreamXAt(wz)) < 2.2 && wz < 11 && wz > -30) ctx.fillStyle = "#31a0c4";
+      else if (y < -0.1) ctx.fillStyle = "#16576e";
+      else if (y < 0.7) ctx.fillStyle = "#d9c58c";
+      else if (y < 4.0) ctx.fillStyle = "#3c7a3d";
+      else if (y < 7.8) ctx.fillStyle = "#2b5e30";
+      else ctx.fillStyle = "#7a766e";
+      ctx.fillRect(col * cw, r * ch, cw + 0.5, ch + 0.5);
+    }
+  }
+
+  const dot = (wx, wz, r, col) => {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(mapX(wx), mapZ(wz), r, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  dot(game.campfirePos[0], game.campfirePos[1], 4, "#ff5c38");
+  dot(game.shelterPos[0], game.shelterPos[1], 4, "#57e06a");
+  if (game.canopyBuilt) dot(game.canopyPos[0], game.canopyPos[1], 3.8, "#82d672");
+  if (game.cabinBuilt) dot(game.cabinPos[0], game.cabinPos[1], 5, "#2ea843");
+  dot(CONFIG.wreckPos[0], CONFIG.wreckPos[1], 5, "#f5c242");
+  for (const cn of (game.cairns || [])) {
+    dot(cn.x, cn.z, 3.0, "#ffd452");
+  }
+  for (const s of game.secrets) {
+    if (!s.found) dot(s.x, s.z, 3.2, "#ffe675");
+  }
+  const px = mapX(game.player.x);
+  const pz = mapZ(game.player.z);
+  dot(game.player.x, game.player.z, 4.5, "#ffffff");
+  ctx.strokeStyle = "#ffffff";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(px, pz);
+  ctx.lineTo(px - Math.sin(game.player.yaw) * 12, pz - Math.cos(game.player.yaw) * 12);
+  ctx.stroke();
+}
+
+export function renderInventoryView(game) {
+  game.dom.inventoryGrid.textContent = "";
+  const list = ["coco", "wood", "leaf", "fiber", "rope", "stone", "charcoal", "aloe", "bandage", "rawWater", "boiledWater", "canteen", "wildBerry", "toxicBerry", "fish", "cookedFish", "smokedFish", "crab", "cookedCrab", "meat", "cookedMeat", "smokedMeat", "palmHat", "torch", "spear", "axe", "fishingRod", "map"];
+
+  const addBtn = (card, label, onClick) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "inv-item-btn";
+    b.textContent = label;
+    b.addEventListener("click", onClick);
+    card.appendChild(b);
+  };
+
+  for (const id of list) {
+    const meta = ITEM_META[id];
+    const qty = game.inventory[id] || 0;
+    const card = document.createElement("div");
+    card.className = "inv-item";
+
+    card.appendChild(createItemIconSvg(id));
+
+    const name = document.createElement("span");
+    name.className = "inv-item-name";
+    name.textContent = meta.name;
+
+    const count = document.createElement("span");
+    count.className = "inv-item-qty";
+    count.textContent = `x${qty}`;
+
+    card.appendChild(name);
+    card.appendChild(count);
+
+    if (id === "coco" && qty > 0) {
+      addBtn(card, "Consumir", () => { game.useHotbarSlot(0); game.renderInventory(); });
+    } else if (id === "torch") {
+      addBtn(card, game.torchLit ? "Apagar" : "Encender (T)", () => { game.toggleInventory(false); game.toggleTorch(); });
+    } else if (id === "aloe" && qty > 0) {
+      addBtn(card, "Aplicar", () => { game.useHotbarSlot(4); game.renderInventory(); });
+    } else if (id === "bandage") {
+      if (qty > 0) addBtn(card, "Usar (+28 Salud)", () => { game.useBandage(); game.renderInventory(); });
+      addBtn(card, "Crear (2 Fibra + 1 Aloe)", () => {
+        if ((game.inventory.fiber || 0) >= 2 && (game.inventory.aloe || 0) >= 1) {
+          game.inventory.fiber -= 2;
+          game.inventory.aloe -= 1;
+          game.inventory.bandage = clamp((game.inventory.bandage || 0) + 1, 0, 99);
+          game.audio.playPickup(true);
+          game.showToast("+1 Venda limpia creada.");
+          game.renderInventory();
+          game.scheduleSave();
+        } else {
+          game.showToast("Venda: necesitas 2 Fibra y 1 Aloe.");
+        }
+      });
+    } else if (id === "rawWater" && qty > 0) {
+      addBtn(card, "Beber (riesgo)", () => {
+        game.inventory.rawWater--;
+        game.stats.thirst = clamp(game.stats.thirst + 42, 0, 100);
+        game.audio.playPickup(true);
+        if (Math.random() < 0.35 && game.stomachSickTimer <= 0) {
+          game.stomachSickTimer = 24;
+          game.damageFlash = 0.45;
+          game.showToast("Agua sin hervir: malestar estomacal. Hiérvela en la fogata.");
+        } else {
+          game.showToast("Bebiste agua cruda (+42 Sed). Mejor hervirla.");
+        }
+        game.renderInventory();
+        game.scheduleSave();
+      });
+    } else if (id === "boiledWater" && qty > 0) {
+      addBtn(card, "Beber (+76 Sed)", () => {
+        game.inventory.boiledWater--;
+        game.stats.thirst = clamp(game.stats.thirst + 76, 0, 100);
+        game.stats.health = clamp(game.stats.health + 10, 0, 100);
+        game.warmth = clamp(game.warmth + 8, 0, 100);
+        if (game.stomachSickTimer > 0) game.stomachSickTimer = Math.max(0, game.stomachSickTimer - 20);
+        game.audio.playPickup(true);
+        game.showToast("Agua hervida 100% segura (+76 Sed, +10 Salud, +8 Calor).");
+        game.renderInventory();
+        game.scheduleSave();
+      });
+    } else if (id === "fish" && qty > 0) {
+      addBtn(card, "Comer", () => { game.useHotbarSlot(5); game.renderInventory(); });
+    } else if (id === "cookedFish" && qty > 0) {
+      addBtn(card, "Comer (+58 H)", () => {
+        game.inventory.cookedFish--;
+        game.stats.hunger = clamp(game.stats.hunger + 58, 0, 100);
+        game.stats.energy = clamp(game.stats.energy + 24, 0, 100);
+        game.stats.health = clamp(game.stats.health + 15, 0, 100);
+        game.morale = clamp((game.morale ?? 100) + 10, 0, 100);
+        game.startEatAnim();
+        game.showToast("Comiste pez asado (+Hambre, +Energía, +Moral).");
+        game.renderInventory();
+        game.scheduleSave();
+      });
+    } else if (id === "smokedFish" && qty > 0) {
+      addBtn(card, "Comer (+60 H)", () => {
+        game.inventory.smokedFish--;
+        game.stats.hunger = clamp(game.stats.hunger + 60, 0, 100);
+        game.stats.energy = clamp(game.stats.energy + 26, 0, 100);
+        game.morale = clamp((game.morale ?? 100) + 12, 0, 100);
+        game.startEatAnim();
+        game.showToast("Comiste pez ahumado (+60 Hambre, +Energía, +Moral).");
+        game.renderInventory();
+        game.scheduleSave();
+      });
+    } else if (id === "smokedMeat" && qty > 0) {
+      addBtn(card, "Comer (+72 H)", () => {
+        game.inventory.smokedMeat--;
+        game.stats.hunger = clamp(game.stats.hunger + 72, 0, 100);
+        game.stats.energy = clamp(game.stats.energy + 30, 0, 100);
+        game.stats.health = clamp(game.stats.health + 14, 0, 100);
+        game.morale = clamp((game.morale ?? 100) + 14, 0, 100);
+        game.startEatAnim();
+        game.showToast("Comiste carne ahumada (+72 Hambre, +Energía, +Moral).");
+        game.renderInventory();
+        game.scheduleSave();
+      });
+    } else if (id === "wildBerry" && qty > 0) {
+      addBtn(card, "Comer (+14 H)", () => {
+        game.inventory.wildBerry--;
+        game.stats.hunger = clamp(game.stats.hunger + 14, 0, 100);
+        game.stats.thirst = clamp(game.stats.thirst + 10, 0, 100);
+        game.morale = clamp((game.morale ?? 100) + 4, 0, 100);
+        game.startEatAnim();
+        game.showToast("Comiste baya silvestre segura (+14 Hambre, +10 Sed).");
+        game.renderInventory();
+        game.scheduleSave();
+      });
+    } else if (id === "toxicBerry" && qty > 0) {
+      addBtn(card, "Probar (peligro)", () => {
+        game.inventory.toxicBerry--;
+        game.stats.health = clamp(game.stats.health - 10, 0, 100);
+        game.stats.thirst = clamp(game.stats.thirst - 12, 0, 100);
+        game.stomachSickTimer = 38;
+        game.morale = clamp((game.morale ?? 100) - 10, 0, 100);
+        game.damageFlash = 0.7;
+        game.audio.playHurt();
+        game.showToast("¡Baya tóxica! Malestar grave (-10 Salud, -12 Sed). Revisa el Manual.");
+        game.renderInventory();
+        game.scheduleSave();
+      });
+    } else if (id === "canteen" && qty > 0) {
+      const lbl = game.canteenCharges > 0 ? `Beber (${game.canteenCharges}/4)` : ((game.inventory.boiledWater || 0) > 0 ? "Llenar (1 H)" : "Vacía");
+      addBtn(card, lbl, () => {
+        if (game.canteenCharges > 0) {
+          game.canteenCharges--;
+          game.stats.thirst = clamp(game.stats.thirst + 45, 0, 100);
+          game.morale = clamp((game.morale ?? 100) + 4, 0, 100);
+          game.audio.playPickup(true);
+          game.showToast(`Bebiste de la cantimplora (${game.canteenCharges}/4 tomas restantes).`);
+        } else if ((game.inventory.boiledWater || 0) > 0) {
+          game.inventory.boiledWater--;
+          game.canteenCharges = 4;
+          game.audio.playPickup(true);
+          game.showToast("Cantimplora llena con 4 tomas de agua segura.");
+        } else {
+          game.showToast("Necesitas Agua hervida para llenar la cantimplora.");
+        }
+        game.renderInventory();
+        game.scheduleSave();
+      });
+    } else if (id === "crab" && qty > 0) {
+      addBtn(card, "Comer (+18 H)", () => {
+        game.inventory.crab--;
+        game.stats.hunger = clamp(game.stats.hunger + 18, 0, 100);
+        game.startEatAnim();
+        if (Math.random() < 0.2 && game.stomachSickTimer <= 0) {
+          game.stomachSickTimer = 18;
+          game.damageFlash = 0.4;
+          game.showToast("Cangrejo crudo: +18 Hambre, pero te cayó mal. Mejor ásalo.");
+        } else {
+          game.showToast("Comiste cangrejo crudo (+18 Hambre). Mejor asarlo.");
+        }
+        game.renderInventory();
+        game.scheduleSave();
+      });
+    } else if (id === "cookedCrab" && qty > 0) {
+      addBtn(card, "Comer (+46 H)", () => {
+        game.inventory.cookedCrab--;
+        game.stats.hunger = clamp(game.stats.hunger + 46, 0, 100);
+        game.stats.energy = clamp(game.stats.energy + 18, 0, 100);
+        game.stats.health = clamp(game.stats.health + 12, 0, 100);
+        game.morale = clamp((game.morale ?? 100) + 8, 0, 100);
+        game.startEatAnim();
+        game.showToast("Comiste cangrejo asado (+Hambre, +Energía, +Moral).");
+        game.renderInventory();
+        game.scheduleSave();
+      });
+    } else if (id === "meat" && qty > 0) {
+      addBtn(card, "Comer (+22 H)", () => {
+        game.inventory.meat--;
+        game.stats.hunger = clamp(game.stats.hunger + 22, 0, 100);
+        game.startEatAnim();
+        if (Math.random() < 0.3 && game.stomachSickTimer <= 0) {
+          game.stomachSickTimer = 22;
+          game.damageFlash = 0.45;
+          game.showToast("Carne cruda: te sentó mal. Mejor ásala en la fogata.");
+        } else {
+          game.showToast("Comiste carne cruda (+22 Hambre). Mejor asarla.");
+        }
+        game.renderInventory();
+        game.scheduleSave();
+      });
+    } else if (id === "cookedMeat" && qty > 0) {
+      addBtn(card, "Comer (+64 H)", () => {
+        game.inventory.cookedMeat--;
+        game.stats.hunger = clamp(game.stats.hunger + 64, 0, 100);
+        game.stats.energy = clamp(game.stats.energy + 24, 0, 100);
+        game.stats.health = clamp(game.stats.health + 16, 0, 100);
+        game.morale = clamp((game.morale ?? 100) + 12, 0, 100);
+        game.startEatAnim();
+        game.showToast("Comiste carne asada (+Hambre, +Energía, +Moral).");
+        game.renderInventory();
+        game.scheduleSave();
+      });
+    } else if (id === "spear") {
+      addBtn(card, qty > 0 ? "Lanza lista" : "Crear (2M+1H)", () => {
+        if (qty > 0) return;
+        if (game.inventory.wood >= 2 && game.inventory.leaf >= 1) {
+          game.inventory.wood -= 2;
+          game.inventory.leaf -= 1;
+          game.inventory.spear = 1;
+          game.audio.playPickup(true);
+          game.showToast("Fabricaste una Lanza de madera (+alcance de pesca).");
+          game.updateHotbarUI();
+          game.renderInventory();
+          game.scheduleSave(true);
+        } else {
+          game.showToast("Lanza: necesitas 2 Madera y 1 Hoja.");
+        }
+      });
+    } else if (id === "rope") {
+      addBtn(card, "Trenzar (2 Fibra)", () => {
+        if ((game.inventory.fiber || 0) >= 2) {
+          game.inventory.fiber -= 2;
+          game.inventory.rope = (game.inventory.rope || 0) + 1;
+          game.audio.playPickup(true);
+          game.showToast("+1 Cuerda trenzada.");
+          game.renderInventory();
+          game.scheduleSave();
+        } else {
+          game.showToast("Necesitas 2 Fibra vegetal para trenzar una Cuerda.");
+        }
+      });
+    } else if (id === "axe") {
+      addBtn(card, qty > 0 ? "Hacha lista" : "Crear (2M+2P+1C)", () => {
+        if (qty > 0) return;
+        if (game.inventory.wood >= 2 && (game.inventory.stone || 0) >= 2 && (game.inventory.rope || 0) >= 1) {
+          game.inventory.wood -= 2;
+          game.inventory.stone -= 2;
+          game.inventory.rope -= 1;
+          game.inventory.axe = 1;
+          game.audio.playPickup(true);
+          game.showToast("Fabricaste un Hacha rústica. ¡Ahora puedes talar árboles con E!");
+          game.updateHotbarUI();
+          game.renderInventory();
+          game.scheduleSave(true);
+        } else {
+          game.showToast("Hacha: necesitas 2 Madera, 2 Piedra y 1 Cuerda.");
+        }
+      });
+    } else if (id === "fishingRod") {
+      addBtn(card, qty > 0 ? "Caña lista" : "Crear (1M+1C+1H)", () => {
+        if (qty > 0) return;
+        if ((game.inventory.wood || 0) >= 1 && (game.inventory.rope || 0) >= 1 && (game.inventory.leaf || 0) >= 1) {
+          game.inventory.wood -= 1;
+          game.inventory.rope -= 1;
+          game.inventory.leaf -= 1;
+          game.inventory.fishingRod = 1;
+          game.audio.playPickup(true);
+          game.showToast("Fabricaste una Caña de pescar.");
+          game.updateHotbarUI();
+          game.renderInventory();
+          game.scheduleSave(true);
+        } else {
+          game.showToast("Caña: necesitas 1 Madera, 1 Cuerda y 1 Hoja.");
+        }
+      });
+    } else if (id === "map") {
+      addBtn(card, qty > 0 ? "Ver (K)" : "Crear (1H)", () => {
+        if (qty > 0) {
+          game.toggleInventory(false);
+          game.toggleMap(true);
+          return;
+        }
+        if (game.inventory.leaf >= 1) {
+          game.inventory.leaf -= 1;
+          game.inventory.map = 1;
+          game.dom.btnMap.classList.remove("hidden");
+          game.audio.playPickup(true);
+          game.showToast("Mapa dibujado. Pulsa K para abrirlo.");
+          game.renderInventory();
+          game.scheduleSave(true);
+        } else {
+          game.showToast("Mapa: necesitas 1 Hoja para trazarlo.");
+        }
+      });
+    }
+
+    game.dom.inventoryGrid.appendChild(card);
+  }
+}

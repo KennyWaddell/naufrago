@@ -1,0 +1,172 @@
+import { CONFIG } from "./config.js";
+
+function numOk(v, min, max) {
+  return typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
+}
+
+export function encodeMapFog(fog) {
+  if (!fog || fog.length !== 1728) return "";
+  let bin = "";
+  for (let i = 0; i < fog.length; i += 8) {
+    let byte = 0;
+    for (let b = 0; b < 8; b++) {
+      if (fog[i + b]) byte |= (1 << b);
+    }
+    bin += String.fromCharCode(byte);
+  }
+  try {
+    return btoa(bin);
+  } catch (_) {
+    return "";
+  }
+}
+
+export function decodeMapFog(encoded, target) {
+  if (!target || target.length !== 1728 || typeof encoded !== "string" || !encoded || encoded.length > 400) return;
+  try {
+    const bin = atob(encoded);
+    if (bin.length !== 216) return;
+    for (let i = 0; i < 216; i++) {
+      const byte = bin.charCodeAt(i);
+      for (let b = 0; b < 8; b++) {
+        target[i * 8 + b] = (byte >> b) & 1;
+      }
+    }
+  } catch (_) {
+    // Niebla corrupta: se ignora sin romper la carga
+  }
+}
+
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function hasForbiddenKey(obj, depth = 0) {
+  if (depth > 5 || !obj || typeof obj !== "object") return false;
+  for (const key of Object.keys(obj)) {
+    if (FORBIDDEN_KEYS.has(key)) return true;
+    const val = obj[key];
+    if (val && typeof val === "object" && !Array.isArray(val)) {
+      if (hasForbiddenKey(val, depth + 1)) return true;
+    }
+  }
+  return false;
+}
+
+export function validateSaveObject(d) {
+  if (!d || typeof d !== "object" || Array.isArray(d)) return null;
+  if (hasForbiddenKey(d)) return null;
+  if (!d.player || !numOk(d.player.x, -340, 340) || !numOk(d.player.z, -320, 110)) return null;
+  if (!numOk(d.player.yaw, -1000, 1000) || !numOk(d.player.pitch, -1.2, 1.2)) return null;
+  if (!d.stats || !numOk(d.stats.health, 0, 100) || !numOk(d.stats.energy, 0, 100)) return null;
+  if (!numOk(d.stats.hunger, 0, 100) || !numOk(d.stats.thirst, 0, 100)) return null;
+  if (!d.inventory || typeof d.inventory !== "object" || Array.isArray(d.inventory)) return null;
+  if (!numOk(d.inventory.coco, 0, 99) || !numOk(d.inventory.wood, 0, 99) || !numOk(d.inventory.leaf, 0, 99)) return null;
+  for (const val of Object.values(d.inventory)) {
+    if (val !== undefined && !numOk(val, 0, 99)) return null;
+  }
+  if (d.flags !== undefined && (!d.flags || typeof d.flags !== "object" || Array.isArray(d.flags))) return null;
+  if (!numOk(d.day, 1, 9999) || !numOk(d.minutes, 0, 1439.99)) return null;
+  return d;
+}
+
+export function readValidatedSave() {
+  try {
+    const raw = localStorage.getItem(CONFIG.storageKey);
+    if (!raw || raw.length > 16000) return null;
+    return validateSaveObject(JSON.parse(raw));
+  } catch (_) {
+    return null;
+  }
+}
+
+export function parseImportedSave(jsonText) {
+  if (typeof jsonText !== "string" || !jsonText || jsonText.length > 16000) return null;
+  try {
+    return validateSaveObject(JSON.parse(jsonText));
+  } catch (_) {
+    return null;
+  }
+}
+
+export function buildSavePayload(game) {
+  const cocos = [];
+  const chops = [];
+  for (const pm of game.palmTrees) {
+    if (typeof pm.cocosLeft === "number" && pm.cocosLeft !== pm.initCocos) cocos.push([pm.id, Math.max(0, Math.floor(pm.cocosLeft))]);
+    if (typeof pm.chopLeft === "number" && pm.chopLeft < 3) chops.push([pm.id, Math.max(0, Math.floor(pm.chopLeft))]);
+  }
+  return {
+    player: {
+      x: Number(game.player.x.toFixed(2)),
+      z: Number(game.player.z.toFixed(2)),
+      yaw: Number(game.player.yaw.toFixed(3)),
+      pitch: Number(game.player.pitch.toFixed(3))
+    },
+    stats: {
+      health: Number(game.stats.health.toFixed(1)),
+      energy: Number(game.stats.energy.toFixed(1)),
+      hunger: Number(game.stats.hunger.toFixed(1)),
+      thirst: Number(game.stats.thirst.toFixed(1))
+    },
+    inventory: { ...game.inventory },
+    day: game.day,
+    playerName: game.playerName,
+    minutes: Number(game.minutes.toFixed(1)),
+    flags: { ...game.flags },
+    campfireFuel: Number(game.campfireFuel.toFixed(1)),
+    campfireStage: game.campfireStage,
+    shelterStage: game.shelterStage,
+    cabinBuilt: game.cabinBuilt,
+    cabinStage: game.cabinStage || 0,
+    waterFilterBuilt: game.waterFilterBuilt,
+    waterFilterStage: game.waterFilterStage || 0,
+    canopyBuilt: Boolean(game.canopyBuilt),
+    canopyStage: game.canopyStage || 0,
+    shelterPos: game.shelterPos ? [Number(game.shelterPos[0].toFixed(2)), Number(game.shelterPos[1].toFixed(2))] : undefined,
+    campfirePos: game.campfirePos ? [Number(game.campfirePos[0].toFixed(2)), Number(game.campfirePos[1].toFixed(2))] : undefined,
+    canopyPos: game.canopyPos ? [Number(game.canopyPos[0].toFixed(2)), Number(game.canopyPos[1].toFixed(2))] : undefined,
+    cabinPos: game.cabinPos ? [Number(game.cabinPos[0].toFixed(2)), Number(game.cabinPos[1].toFixed(2))] : undefined,
+    torchLit: game.torchLit,
+    burnTimer: Number(game.burnTimer.toFixed(1)),
+    woundTimer: Number(game.woundTimer.toFixed(1)),
+    coldTimer: Number(game.coldTimer.toFixed(1)),
+    stomachSickTimer: Number(game.stomachSickTimer.toFixed(1)),
+    wetness: Number(game.wetness.toFixed(1)),
+    warmth: Number(game.warmth.toFixed(1)),
+    morale: Number((game.morale ?? 100).toFixed(1)),
+    smokerBuilt: Boolean(game.smokerBuilt),
+    windbreakBuilt: Boolean(game.windbreakBuilt),
+    canteenCharges: Math.max(0, Math.floor(game.canteenCharges || 0)),
+    gardenStage: Math.max(0, Math.floor(game.gardenStage || 0)),
+    gardenWatered: Boolean(game.gardenWatered),
+    gardenTimer: Number((game.gardenTimer || 0).toFixed(1)),
+    cairns: Array.isArray(game.cairns)
+      ? game.cairns.slice(0, 12).map((c) => [Number(c.x.toFixed(1)), Number(c.z.toFixed(1))])
+      : [],
+    secrets: game.secrets.filter((s) => s.found).map((s) => s.id),
+    collected: game.pickups.filter((p) => p.collected && !p.id.startsWith("drop_")).map((p) => p.id),
+    drops: game.pickups
+      .filter((p) => !p.collected && p.id.startsWith("drop_"))
+      .slice(0, 12)
+      .map((p) => ({ t: p.type, x: Number(p.x.toFixed(2)), z: Number(p.z.toFixed(2)) })),
+    journal: Array.from(game.unlockedJournal),
+    mapFog: encodeMapFog(game.mapFog),
+    cocos,
+    chops
+  };
+}
+
+export function writeSave(payload) {
+  try {
+    localStorage.setItem(CONFIG.storageKey, JSON.stringify(payload));
+  } catch (_) {
+    // Sin espacio o modo privado
+  }
+}
+
+export function removeSave() {
+  try {
+    localStorage.removeItem(CONFIG.storageKey);
+  } catch (_) {
+    // ignore
+  }
+}
