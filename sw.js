@@ -1,4 +1,4 @@
-const CACHE_NAME = "naufrago-mvp-v0.9.0-beta.23";
+const CACHE_NAME = "naufrago-mvp-v0.9.0-beta.26";
 const ASSETS = [
   "./",
   "./index.html",
@@ -14,6 +14,7 @@ const ASSETS = [
   "./js/ship.js",
   "./js/fauna.js",
   "./js/world.js",
+  "./js/render.js",
   "./manifest.json",
   "./icon.svg",
   "./icon-192.png",
@@ -57,7 +58,7 @@ self.addEventListener("fetch", (event) => {
           }
           return response;
         })
-        .catch(() => caches.match("./index.html"))
+        .catch(() => caches.match("./index.html").then((cached) => cached || new Response("Sin conexión. Recarga cuando recuperes internet.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8" } })))
     );
     return;
   }

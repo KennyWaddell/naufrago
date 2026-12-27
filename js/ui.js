@@ -24,8 +24,12 @@ export function renderGuideView(game) {
           title: "Cuerda trenzada",
           desc: "Base para herramientas como el hacha.",
           costs: [{ n: "Fibra", have: f, need: 2 }],
-          ready: f >= 2,
+          ready: f >= 2 && (game.inventory.rope || 0) < 99,
           craft: () => {
+            if ((game.inventory.rope || 0) >= 99) {
+              game.showToast("Inventario lleno de cuerda (máx. 99).");
+              return;
+            }
             game.inventory.fiber -= 2;
             game.inventory.rope = clamp((game.inventory.rope || 0) + 1, 0, 99);
             game.audio.playPickup(true);
@@ -37,8 +41,12 @@ export function renderGuideView(game) {
           title: "Venda limpia",
           desc: "Cura heridas y quemaduras (+28 Salud).",
           costs: [{ n: "Fibra", have: f, need: 2 }, { n: "Aloe", have: al, need: 1 }],
-          ready: f >= 2 && al >= 1,
+          ready: f >= 2 && al >= 1 && (game.inventory.bandage || 0) < 99,
           craft: () => {
+            if ((game.inventory.bandage || 0) >= 99) {
+              game.showToast("Inventario lleno de vendas (máx. 99).");
+              return;
+            }
             game.inventory.fiber -= 2;
             game.inventory.aloe -= 1;
             game.inventory.bandage = clamp((game.inventory.bandage || 0) + 1, 0, 99);
@@ -158,6 +166,23 @@ export function renderGuideView(game) {
           }
         },
         {
+          icon: "raft",
+          title: "Balsa improvisada",
+          desc: "Cruza el arrecife casi el doble de rápido y te protege en superficie del tiburón.",
+          costs: [{ n: "Madera", have: w, need: 4 }, { n: "Cuerda", have: r, need: 2 }, { n: "Hoja", have: l, need: 2 }],
+          ready: (game.inventory.raft || 0) < 1 && w >= 4 && r >= 2 && l >= 2,
+          owned: (game.inventory.raft || 0) > 0,
+          craft: () => {
+            game.inventory.wood -= 4;
+            game.inventory.rope -= 2;
+            game.inventory.leaf -= 2;
+            game.inventory.raft = 1;
+            game.unlockJournal("manual_balsa");
+            game.audio.playPickup(true);
+            game.showToast("Armaste una Balsa improvisada. Entra al mar para navegar más rápido.");
+          }
+        },
+        {
           icon: "stone",
           title: "Baliza de ruta (N)",
           desc: "Coloca una pila de piedras guía donde estás (máx. 12).",
@@ -175,7 +200,10 @@ export function renderGuideView(game) {
         { icon: "leaf", title: "Toldo solar (4 etapas)", desc: "Techo abierto contra Calor extremo (sin paredes).", costs: [{ n: "Madera", have: w, need: 4 }, { n: "Hoja", have: l, need: 4 }], ready: w >= 4 && l >= 4, canAction: !game.canopyBuilt, owned: game.canopyBuilt, craftLabel: "Colocar aquí", craft: () => { game.toggleGuide(false); game.placeStructureHere("canopy"); } },
         { icon: "stone", title: "Filtro de agua (arroyo)", desc: "Agua limpia (+68 Sed, +8 Salud, 2 min por toma). Se activa al reunir todo.", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Piedra", have: st, need: 2 }, { n: "Carbón", have: ch, need: 1 }], ready: w >= 2 && st >= 2 && ch >= 1, owned: game.waterFilterBuilt },
         { icon: "rawWater", title: "Destilador solar (playa)", desc: "3 etapas en arena soleada. Destila agua pura solo de día sin tormenta (2 min).", costs: [{ n: "Piedra", have: st, need: 2 }, { n: "Madera", have: w, need: 1 }, { n: "Hoja", have: l, need: 3 }], ready: st >= 2 && w >= 1 && l >= 3, owned: (game.solarStillStage || 0) >= 3 },
-        { icon: "smokedFish", title: "Ahumador (junto a fogata)", desc: "Conserva carne y pescado crudos para que no se pudran.", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Cuerda", have: r, need: 1 }], ready: w >= 2 && r >= 1, owned: game.smokerBuilt },
+        { icon: "rawWater", title: "Colector de lluvia (2 etapas)", desc: "Se llena automáticamente al llover o con niebla densa. Da agua limpia sin fuego.", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Cuerda", have: r, need: 1 }, { n: "Hoja", have: l, need: 3 }], ready: w >= 2 && r >= 1 && l >= 3, owned: (game.rainCatcherStage || 0) >= 2 },
+        { icon: "fish", title: "Trampa de peces (orilla, 2 etapas)", desc: "Atrapa 1 pez de forma pasiva cada 3 min reales junto a la costa.", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Fibra", have: f, need: 1 }, { n: "Cuerda", have: r, need: 2 }], ready: w >= 2 && f >= 1 && r >= 2, owned: (game.fishTrapStage || 0) >= 2 },
+        { icon: "wood", title: "Cofre de madera (2 etapas)", desc: "Junto a la cabaña. Guarda reservas de materiales y comida conservada.", costs: [{ n: "Madera", have: w, need: 4 }, { n: "Cuerda", have: r, need: 1 }], ready: w >= 4 && r >= 1, owned: (game.chestStage || 0) >= 2 },
+        { icon: "smokedFish", title: "Ahumador (junto a fogata)", desc: "Requiere fogata encendida. Conserva carne y pescado crudos (2 min reales).", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Cuerda", have: r, need: 1 }], ready: w >= 2 && r >= 1, owned: game.smokerBuilt },
         { icon: "wood", title: "Paravientos (junto a fogata)", desc: "Protege la fogata del Viento fuerte (-60% consumo) y de la lluvia.", costs: [{ n: "Madera", have: w, need: 3 }, { n: "Cuerda", have: r, need: 1 }], ready: w >= 3 && r >= 1, owned: game.windbreakBuilt },
         { icon: "wildBerry", title: "Huerto básico (arroyo)", desc: "Planta, riega (o lluvia) y cosecha +3 Bayas +1 Aloe.", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Fibra", have: game.inventory.fiber || 0, need: 2 }], ready: w >= 2 && (game.inventory.fiber || 0) >= 2, owned: game.gardenStage > 0 },
         { icon: "wood", title: "Cabaña grande (8 etapas)", desc: game.flags.shelterBuilt ? "Paredes, puerta, techo y cama. Luego: ventanas (pared izq., 2 etapas) y fogón rústico (esquina der., 3 etapas)." : "Requiere construir primero el refugio lean-to.", costs: [{ n: "Madera", have: w, need: 20 }, { n: "Hoja", have: l, need: 16 }], ready: game.flags.shelterBuilt && w >= 20 && l >= 16, canAction: !game.cabinBuilt && game.flags.shelterBuilt, owned: game.cabinBuilt, craftLabel: "Colocar aquí", craft: () => { game.toggleGuide(false); game.placeStructureHere("cabin"); } }
@@ -281,6 +309,10 @@ export function renderMapView(game) {
   if (game.canopyBuilt) dot(game.canopyPos[0], game.canopyPos[1], 3.8, "#82d672");
   if (game.cabinBuilt) dot(game.cabinPos[0], game.cabinPos[1], 5, "#2ea843");
   if ((game.solarStillStage || 0) >= 3) dot(CONFIG.solarStillPos[0], CONFIG.solarStillPos[1], 3.5, "#74e8ff");
+  if ((game.rainCatcherStage || 0) >= 2) dot(CONFIG.rainCatcherPos[0], CONFIG.rainCatcherPos[1], 3.5, "#59c9ff");
+  if ((game.fishTrapStage || 0) >= 2) dot(CONFIG.fishTrapPos[0], CONFIG.fishTrapPos[1], 3.5, "#ffa85c");
+  if ((game.chestStage || 0) >= 2) dot(game.cabinPos[0] + 2.9, game.cabinPos[1] + 2.2, 3.3, "#d4a359");
+  dot(CONFIG.cavePos[0], CONFIG.cavePos[1], 4.0, "#94a3b8");
   dot(CONFIG.wreckPos[0], CONFIG.wreckPos[1], 5, "#f5c242");
   for (const cn of (game.cairns || [])) {
     dot(cn.x, cn.z, 3.0, "#ffd452");
@@ -301,7 +333,7 @@ export function renderMapView(game) {
 
 export function renderInventoryView(game) {
   game.dom.inventoryGrid.textContent = "";
-  const list = ["coco", "wood", "leaf", "fiber", "rope", "stone", "charcoal", "aloe", "bandage", "rawWater", "boiledWater", "canteen", "seaWater", "seaSalt", "wildBerry", "toxicBerry", "fish", "cookedFish", "smokedFish", "saltedFish", "crab", "cookedCrab", "meat", "cookedMeat", "smokedMeat", "palmHat", "torch", "spear", "axe", "fishingRod", "map"];
+  const list = ["coco", "wood", "leaf", "fiber", "rope", "stone", "charcoal", "aloe", "bandage", "rawWater", "boiledWater", "canteen", "seaWater", "seaSalt", "wildBerry", "toxicBerry", "fish", "cookedFish", "smokedFish", "saltedFish", "crab", "cookedCrab", "meat", "cookedMeat", "smokedMeat", "palmHat", "raft", "torch", "spear", "axe", "fishingRod", "map"];
 
   const addBtn = (card, label, onClick) => {
     const b = document.createElement("button");
@@ -552,9 +584,13 @@ export function renderInventoryView(game) {
       });
     } else if (id === "rope") {
       addBtn(card, "Trenzar (2 Fibra)", () => {
+        if ((game.inventory.rope || 0) >= 99) {
+          game.showToast("Inventario lleno de cuerda (máx. 99).");
+          return;
+        }
         if ((game.inventory.fiber || 0) >= 2) {
           game.inventory.fiber -= 2;
-          game.inventory.rope = (game.inventory.rope || 0) + 1;
+          game.inventory.rope = clamp((game.inventory.rope || 0) + 1, 0, 99);
           game.audio.playPickup(true);
           game.showToast("+1 Cuerda trenzada.");
           game.renderInventory();

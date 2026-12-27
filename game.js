@@ -1,4 +1,4 @@
-import { CONFIG, STATES, ITEM_META, createItemIconSvg, JOURNAL_ENTRIES, JOURNAL_IDS } from "./js/config.js";
+import { CONFIG, STATES, ITEM_META, CHEST_ALLOWED_ITEMS, createItemIconSvg, JOURNAL_ENTRIES, JOURNAL_IDS } from "./js/config.js";
 import { clamp, lerp, lerpColor, normalize3, mat4Identity, mat4Perspective, mat4LookAt, mat4Multiply, mat4SetTRS, pseudoNoise, getTerrainHeight, getStreamXAt } from "./js/math.js";
 import * as SHADERS from "./js/shaders.js";
 import { createDetailTexture, createShadowTexture, createSilhouetteTexture, compileShader, createProgram } from "./js/shaders.js";
@@ -8,6 +8,7 @@ import { decodeMapFog, readValidatedSave, parseImportedSave, buildSavePayload, w
 import { renderGuideView, renderMapView, renderInventoryView } from "./js/ui.js";
 import { updateFaunaAI } from "./js/fauna.js";
 import { buildWorldDataView } from "./js/world.js";
+import { renderWorldView } from "./js/render.js";
 import { buildShipMeshesView, startShipPrologueView, showShipDialogueView, getShipPromptView, shipInteractView, stepShipPrologueView, renderShipPrologueView } from "./js/ship.js";
 
 // 7. MOTOR PRINCIPAL Y ESTADO DEL JUEGO
@@ -70,6 +71,8 @@ class NaufragoGame {
     this.keys = new Set();
     this.pointerLocked = false;
     this.touchMode = false;
+    this.touchDiveHeld = false;
+    this.touchSurfaceHeld = false;
     this.joyVec = { x: 0, y: 0 };
     this.lookTouchId = null;
     this.lookLast = { x: 0, y: 0 };
@@ -172,13 +175,19 @@ class NaufragoGame {
     this.waterFilterTimer = 0;
     this.solarStillStage = 0;
     this.solarStillTimer = 0;
+    this.rainCatcherStage = 0;
+    this.rainCatcherFill = 0;
+    this.fishTrapStage = 0;
+    this.fishTrapTimer = 0;
+    this.chestStage = 0;
+    this.chestInv = {};
     this.smokerTimer = 0;
     this.smokerItem = "";
     this.rodDur = 10;
     this.spearDur = 14;
     this.axeDur = 18;
     this.victoryDelayTimer = 0;
-    this.shark = { x: CONFIG.batteryPos[0] + 6, z: CONFIG.batteryPos[1] + 2, angle: 0, hp: 3, biteCd: 0, respawnTimer: 0 };
+    this.shark = { x: CONFIG.batteryPos[0] + 6, z: CONFIG.batteryPos[1] + 2, angle: 0, hp: 3, biteCd: 0, fleeTimer: 0, respawnTimer: 0 };
     this.shelteredNow = false;
     this.cabinDoorOpen = false;
     this.cabinDoorAngle = 0;
@@ -201,6 +210,27 @@ class NaufragoGame {
     this.handHidden = false;
     if (this.dom.adminPanel) this.dom.adminPanel.classList.add("hidden");
     if (this.dom.controlsModal) this.dom.controlsModal.classList.add("hidden");
+    if (this.dom.chestModal) this.dom.chestModal.classList.add("hidden");
+    if (this.dom.inventoryModal) this.dom.inventoryModal.classList.add("hidden");
+    if (this.dom.guideModal) this.dom.guideModal.classList.add("hidden");
+    if (this.dom.mapModal) this.dom.mapModal.classList.add("hidden");
+    if (this.dom.journalModal) this.dom.journalModal.classList.add("hidden");
+    if (this.dom.pauseModal) this.dom.pauseModal.classList.add("hidden");
+    this.touchDiveHeld = false;
+    this.touchSurfaceHeld = false;
+    if (this.dom.touchSwimControls) this.dom.touchSwimControls.classList.add("hidden");
+    if (this.microIntroTimer) { clearInterval(this.microIntroTimer); this.microIntroTimer = null; }
+    if (this.microIntroFadeTimer) { clearTimeout(this.microIntroFadeTimer); this.microIntroFadeTimer = null; }
+    if (this.typewriterTimer) { clearInterval(this.typewriterTimer); this.typewriterTimer = null; }
+    if (this.tapActionTimer) { clearTimeout(this.tapActionTimer); this.tapActionTimer = null; }
+    this.joyTouchId = null;
+    if (this.dom.joystickKnob) this.dom.joystickKnob.style.transform = "translate(0, 0)";
+    if (this.dom.joystickBase) {
+      this.dom.joystickBase.style.left = "";
+      this.dom.joystickBase.style.top = "";
+      this.dom.joystickBase.style.bottom = "";
+      this.dom.joystickBase.classList.remove("active");
+    }
     if (this.dom.btnHand) {
       this.dom.btnHand.textContent = "Mano";
       this.dom.btnHand.classList.remove("active");
@@ -279,6 +309,7 @@ class NaufragoGame {
     this.radioSubTimer = 0;
     this.rescueFlare = null;
     this.microIntroTimer = null;
+    this.microIntroFadeTimer = null;
     this.microIntroCb = null;
     this.saveTimer = null;
     this.prologueTimer = null;
@@ -407,6 +438,9 @@ class NaufragoGame {
       admBCanopy: byId("adm-b-canopy"),
       admBFilter: byId("adm-b-filter"),
       admBStill: byId("adm-b-still"),
+      admBRain: byId("adm-b-rain"),
+      admBTrap: byId("adm-b-trap"),
+      admBChest: byId("adm-b-chest"),
       admBSmoker: byId("adm-b-smoker"),
       admBWind: byId("adm-b-wind"),
       admBGarden: byId("adm-b-garden"),
@@ -426,6 +460,9 @@ class NaufragoGame {
       mapModal: byId("map-modal"),
       mapCanvas: byId("map-canvas"),
       btnMapClose: byId("btn-map-close"),
+      chestModal: byId("chest-modal"),
+      chestList: byId("chest-list"),
+      btnChestClose: byId("btn-chest-close"),
       toast: byId("toast"),
       radioSubtitle: byId("radio-subtitle"),
       radioSubtitleText: byId("radio-subtitle-text"),
@@ -439,8 +476,12 @@ class NaufragoGame {
       hotbar: byId("hotbar"),
       touchControls: byId("touch-controls"),
       joystickZone: byId("joystick-zone"),
+      joystickBase: byId("joystick-base"),
       joystickKnob: byId("joystick-knob"),
       lookZone: byId("look-zone"),
+      touchSwimControls: byId("touch-swim-controls"),
+      btnTouchSurface: byId("btn-touch-surface"),
+      btnTouchDive: byId("btn-touch-dive"),
       btnTouchAction: byId("btn-touch-action"),
       journalModal: byId("journal-modal"),
       journalEntries: byId("journal-entries"),
@@ -1101,6 +1142,77 @@ class NaufragoGame {
     ssS3.rock(ssx, ssy + 0.28, ssz, 0.13, 0.08, 0.13, [0.46, 0.48, 0.5], 0.5);
     const solarStillStages = [ssS1, ssS2, ssS3].map((b) => b.upload(gl));
 
+    // Colector de lluvia (2 etapas: trípode/base de madera + embudo amplio de hojas + agua dinámica)
+    const [rcx, rcz] = CONFIG.rainCatcherPos;
+    const rcy = getTerrainHeight(rcx, rcz);
+    const rainCatcherGhost = new MeshBuilder();
+    rainCatcherGhost.cylinder(rcx, rcy + 0.04, rcz, 0.44, 0.44, 0.08, 6, [0.76, 0.84, 0.88]);
+    rainCatcherGhost.box(rcx, rcy + 0.36, rcz, 0.07, 0.72, 0.07, [0.76, 0.84, 0.88], 0);
+    const rcS1 = new MeshBuilder();
+    rcS1.box(rcx - 0.52, rcy + 0.48, rcz - 0.52, 0.1, 1.0, 0.1, [0.44, 0.28, 0.15], 0.08);
+    rcS1.box(rcx + 0.52, rcy + 0.48, rcz - 0.52, 0.1, 1.0, 0.1, [0.44, 0.28, 0.15], -0.08);
+    rcS1.box(rcx - 0.52, rcy + 0.48, rcz + 0.52, 0.1, 1.0, 0.1, [0.44, 0.28, 0.15], 0.08);
+    rcS1.box(rcx + 0.52, rcy + 0.48, rcz + 0.52, 0.1, 1.0, 0.1, [0.44, 0.28, 0.15], -0.08);
+    rcS1.cylinder(rcx, rcy + 0.22, rcz, 0.34, 0.3, 0.44, 6, [0.36, 0.24, 0.14]);
+    const rcS2 = new MeshBuilder();
+    rcS2.cylinder(rcx, rcy + 0.72, rcz, 0.78, 0.18, 0.42, 6, [0.24, 0.52, 0.22]);
+    const rainCatcherWater = new MeshBuilder();
+    rainCatcherWater.cylinder(rcx, rcy + 0.9, rcz, 0.58, 0.54, 0.04, 6, [0.18, 0.56, 0.72]);
+    const rainCatcherStages = [rcS1, rcS2].map((b) => b.upload(gl));
+
+    // Trampa de peces en la orilla (2 etapas: estacas/cesta + embudo y boya de cuerda)
+    const [ftx, ftz] = CONFIG.fishTrapPos;
+    const fty = Math.max(-0.55, getTerrainHeight(ftx, ftz));
+    const fishTrapGhost = new MeshBuilder();
+    fishTrapGhost.box(ftx, fty + 0.4, ftz, 0.07, 0.8, 0.07, [0.86, 0.78, 0.58], 0);
+    fishTrapGhost.box(ftx, fty + 0.78, ftz, 0.16, 0.16, 0.16, [0.88, 0.54, 0.28], 0.2);
+    const ftS1 = new MeshBuilder();
+    ftS1.box(ftx - 0.58, fty + 0.32, ftz, 0.08, 0.9, 0.08, [0.45, 0.3, 0.16], 0);
+    ftS1.box(ftx + 0.58, fty + 0.32, ftz, 0.08, 0.9, 0.08, [0.45, 0.3, 0.16], 0);
+    ftS1.cylinder(ftx, fty + 0.18, ftz, 0.5, 0.5, 0.34, 8, [0.58, 0.46, 0.26]);
+    const ftS2 = new MeshBuilder();
+    ftS2.cylinder(ftx, fty + 0.38, ftz, 0.24, 0.44, 0.22, 6, [0.68, 0.56, 0.32]);
+    ftS2.box(ftx + 0.58, fty + 0.82, ftz, 0.18, 0.18, 0.18, [0.88, 0.42, 0.22], 0.25);
+    const fishTrapStages = [ftS1, ftS2].map((b) => b.upload(gl));
+
+    // Cofre de madera junto a la cabaña (2 etapas; se traslada con cabinPos)
+    const chx = CONFIG.cabinPos[0] + 2.9;
+    const chz = CONFIG.cabinPos[1] + 2.2;
+    const chy = getTerrainHeight(chx, chz);
+    const chestGhost = new MeshBuilder();
+    chestGhost.box(chx, chy + 0.08, chz, 0.96, 0.12, 0.6, [0.8, 0.72, 0.5], 0);
+    chestGhost.box(chx, chy + 0.36, chz, 0.07, 0.64, 0.07, [0.8, 0.72, 0.5], 0);
+    const chS1 = new MeshBuilder();
+    chS1.box(chx, chy + 0.26, chz, 1.04, 0.52, 0.66, [0.48, 0.31, 0.16], 0);
+    chS1.box(chx - 0.46, chy + 0.28, chz - 0.3, 0.1, 0.56, 0.1, [0.34, 0.22, 0.12], 0);
+    chS1.box(chx + 0.46, chy + 0.28, chz - 0.3, 0.1, 0.56, 0.1, [0.34, 0.22, 0.12], 0);
+    chS1.box(chx - 0.46, chy + 0.28, chz + 0.3, 0.1, 0.56, 0.1, [0.34, 0.22, 0.12], 0);
+    chS1.box(chx + 0.46, chy + 0.28, chz + 0.3, 0.1, 0.56, 0.1, [0.34, 0.22, 0.12], 0);
+    const chS2 = new MeshBuilder();
+    chS2.box(chx, chy + 0.56, chz, 1.1, 0.14, 0.72, [0.56, 0.37, 0.19], 0);
+    chS2.box(chx, chy + 0.48, chz + 0.36, 0.18, 0.14, 0.06, [0.76, 0.68, 0.48], 0);
+    const chestStages = [chS1, chS2].map((b) => b.upload(gl));
+
+    // Cueva / abrigo natural de roca en la ladera norte (techo seco real contra lluvia/sol)
+    const [cvx, cvz] = CONFIG.cavePos;
+    const cvy = getTerrainHeight(cvx, cvz);
+    const caveBuilder = new MeshBuilder();
+    caveBuilder.rock(cvx - 3.6, cvy + 1.4, cvz - 0.6, 1.5, 2.2, 2.6, [0.34, 0.35, 0.36], 0.4); // pared izq
+    caveBuilder.rock(cvx + 3.6, cvy + 1.4, cvz - 0.6, 1.5, 2.2, 2.6, [0.32, 0.33, 0.35], 1.1); // pared der
+    caveBuilder.rock(cvx, cvy + 1.5, cvz - 3.0, 4.1, 2.3, 1.4, [0.28, 0.29, 0.31], 0.8); // fondo
+    caveBuilder.box(cvx, cvy + 3.1, cvz - 0.8, 8.2, 1.2, 5.4, [0.38, 0.39, 0.37], 0.04); // techo seco
+    caveBuilder.box(cvx, cvy + 0.04, cvz - 0.8, 6.2, 0.1, 4.4, [0.26, 0.24, 0.22], 0); // suelo plano
+    const caveMesh = caveBuilder.upload(gl);
+
+    // Balsa improvisada (visible bajo el jugador al navegar en superficie)
+    const raftBuilder = new MeshBuilder();
+    for (let i = -2; i <= 2; i++) {
+      raftBuilder.box(i * 0.28, 0, 0, 0.22, 0.12, 2.1, i % 2 === 0 ? [0.48, 0.31, 0.16] : [0.42, 0.27, 0.14], 0);
+    }
+    raftBuilder.box(0, 0.07, -0.68, 1.38, 0.08, 0.14, [0.76, 0.68, 0.48], 0);
+    raftBuilder.box(0, 0.07, 0.68, 1.38, 0.08, 0.14, [0.76, 0.68, 0.48], 0);
+    const raftMesh = raftBuilder.upload(gl);
+
     // Mallas de objetos soltables y caña de pescar
     const torchDrop = new MeshBuilder();
     torchDrop.box(0, 0.25, 0, 0.07, 0.5, 0.07, [0.46, 0.29, 0.16], 0.2);
@@ -1685,6 +1797,15 @@ class NaufragoGame {
       waterFilterGhost: waterFilterGhost.upload(gl),
       waterFilterStages,
       solarStillStages,
+      rainCatcherGhost: rainCatcherGhost.upload(gl),
+      rainCatcherWater: rainCatcherWater.upload(gl),
+      rainCatcherStages,
+      fishTrapGhost: fishTrapGhost.upload(gl),
+      fishTrapStages,
+      chestGhost: chestGhost.upload(gl),
+      chestStages,
+      caveMesh,
+      raftMesh,
       torch: torchDrop.upload(gl),
       spear: spearDrop.upload(gl),
       fishingRod: rodDrop.upload(gl),
@@ -1775,7 +1896,7 @@ class NaufragoGame {
       if (iconEl) btn.appendChild(iconEl);
       btn.appendChild(nameEl);
       btn.appendChild(qtyEl);
-      btn.addEventListener("click", () => this.selectHotbarSlot(i));
+      btn.addEventListener("click", () => this.selectHotbarSlot(i, true));
 
       this.dom.hotbar.appendChild(btn);
       this.slotEls.push({ btn, qtyEl, itemId: slotItems[i] });
@@ -1961,6 +2082,7 @@ class NaufragoGame {
 
     this.dom.btnMap.addEventListener("click", () => this.toggleMap());
     this.dom.btnMapClose.addEventListener("click", () => this.toggleMap(false));
+    if (this.dom.btnChestClose) this.dom.btnChestClose.addEventListener("click", () => this.toggleChest(false));
     this.dom.btnGuide.addEventListener("click", () => this.toggleGuide());
     this.dom.btnGuideClose.addEventListener("click", () => this.toggleGuide(false));
     this.dom.btnInventory.addEventListener("click", () => this.toggleInventory());
@@ -2227,6 +2349,9 @@ class NaufragoGame {
     bindBuild(this.dom.admBCanopy, () => { this.canopyStage = 4; this.canopyBuilt = true; }, "Admin: toldo solar listo.");
     bindBuild(this.dom.admBFilter, () => { this.waterFilterStage = 4; this.waterFilterBuilt = true; }, "Admin: filtro de agua listo.");
     bindBuild(this.dom.admBStill, () => { this.solarStillStage = 3; this.solarStillTimer = 0; }, "Admin: destilador solar listo en la playa.");
+    bindBuild(this.dom.admBRain, () => { this.rainCatcherStage = 2; this.rainCatcherFill = 100; this.unlockJournal("manual_colector"); }, "Admin: colector de lluvia listo y lleno.");
+    bindBuild(this.dom.admBTrap, () => { this.fishTrapStage = 2; this.fishTrapTimer = 0; this.unlockJournal("manual_trampa"); }, "Admin: trampa de peces lista con captura.");
+    bindBuild(this.dom.admBChest, () => { this.chestStage = 2; this.unlockJournal("manual_cofre"); }, "Admin: cofre de madera listo junto a la cabaña.");
     bindBuild(this.dom.admBSmoker, () => { this.smokerBuilt = true; }, "Admin: ahumador listo.");
     bindBuild(this.dom.admBWind, () => { this.windbreakBuilt = true; }, "Admin: paravientos listo.");
     bindBuild(this.dom.admBGarden, () => { this.gardenStage = 3; this.gardenWatered = true; }, "Admin: huerto listo y regado.");
@@ -2244,6 +2369,7 @@ class NaufragoGame {
       this.spearDur = 14;
       this.axeDur = 18;
       this.inventory.palmHat = Math.max(1, this.inventory.palmHat || 0);
+      this.inventory.raft = Math.max(1, this.inventory.raft || 0);
       this.inventory.canteen = Math.max(1, this.inventory.canteen || 0);
       this.canteenCharges = 4;
       this.mapFog.fill(1);
@@ -2274,6 +2400,19 @@ class NaufragoGame {
       this.audio.unlock();
       this.interact();
     });
+
+    const bindSwimBtn = (el, flag) => {
+      if (!el) return;
+      el.addEventListener("touchstart", (e) => { e.preventDefault(); this[flag] = true; this.audio.unlock(); }, { passive: false });
+      const release = () => { this[flag] = false; };
+      el.addEventListener("touchend", release, { passive: true });
+      el.addEventListener("touchcancel", release, { passive: true });
+      el.addEventListener("mousedown", () => { this[flag] = true; });
+      el.addEventListener("mouseup", release);
+      el.addEventListener("mouseleave", release);
+    };
+    bindSwimBtn(this.dom.btnTouchDive, "touchDiveHeld");
+    bindSwimBtn(this.dom.btnTouchSurface, "touchSurfaceHeld");
 
     // Pointer lock y ataque con lanza (clic con ratón capturado)
     this.canvas.addEventListener("click", () => {
@@ -2357,6 +2496,9 @@ class NaufragoGame {
         } else if (this.state === STATES.MAP) {
           e.preventDefault();
           this.toggleMap(false);
+        } else if (this.state === STATES.CHEST) {
+          e.preventDefault();
+          this.toggleChest(false);
         } else if (this.state === STATES.PLAYING || this.state === STATES.SHIP_PROLOGUE || this.state === STATES.PAUSED) {
           e.preventDefault();
           this.togglePause();
@@ -2499,6 +2641,16 @@ class NaufragoGame {
       this.joyTouchId = t.identifier;
       this.joyOrigin.x = t.clientX;
       this.joyOrigin.y = t.clientY;
+      if (this.dom.joystickBase) {
+        const rect = this.dom.joystickZone.getBoundingClientRect();
+        const half = 48;
+        const lx = clamp(t.clientX - rect.left, half, Math.max(half, rect.width - half));
+        const ly = clamp(t.clientY - rect.top, half, Math.max(half, rect.height - half));
+        this.dom.joystickBase.style.left = `${lx - half}px`;
+        this.dom.joystickBase.style.top = `${ly - half}px`;
+        this.dom.joystickBase.style.bottom = "auto";
+        this.dom.joystickBase.classList.add("active");
+      }
       this.audio.unlock();
     }, { passive: true });
 
@@ -2524,6 +2676,12 @@ class NaufragoGame {
           this.joyVec.x = 0;
           this.joyVec.y = 0;
           this.dom.joystickKnob.style.transform = "translate(0, 0)";
+          if (this.dom.joystickBase) {
+            this.dom.joystickBase.style.left = "";
+            this.dom.joystickBase.style.top = "";
+            this.dom.joystickBase.style.bottom = "";
+            this.dom.joystickBase.classList.remove("active");
+          }
         }
       }
     };
@@ -2778,6 +2936,18 @@ class NaufragoGame {
       this.showToast("Demasiado cerca del huerto.");
       return;
     }
+    if (Math.hypot(nx - CONFIG.solarStillPos[0], nz - CONFIG.solarStillPos[1]) < 2.2) {
+      this.showToast("Demasiado cerca del destilador solar.");
+      return;
+    }
+    if (Math.hypot(nx - CONFIG.rainCatcherPos[0], nz - CONFIG.rainCatcherPos[1]) < 2.2) {
+      this.showToast("Demasiado cerca del colector de lluvia.");
+      return;
+    }
+    if (Math.hypot(nx - CONFIG.fishTrapPos[0], nz - CONFIG.fishTrapPos[1]) < 2.4) {
+      this.showToast("Demasiado cerca de la trampa de peces.");
+      return;
+    }
     if (pick === "shelter") {
       this.shelterPos = [nx, nz];
       if (this.shelterShadowSpot) { this.shelterShadowSpot.x = nx; this.shelterShadowSpot.z = nz; }
@@ -2980,13 +3150,19 @@ class NaufragoGame {
     this.waterFilterTimer = 0;
     this.solarStillStage = 0;
     this.solarStillTimer = 0;
+    this.rainCatcherStage = 0;
+    this.rainCatcherFill = 0;
+    this.fishTrapStage = 0;
+    this.fishTrapTimer = 0;
+    this.chestStage = 0;
+    this.chestInv = {};
     this.smokerTimer = 0;
     this.smokerItem = "";
     this.rodDur = 10;
     this.spearDur = 14;
     this.axeDur = 18;
     this.victoryDelayTimer = 0;
-    this.shark = { x: CONFIG.batteryPos[0] + 6, z: CONFIG.batteryPos[1] + 2, angle: 0, hp: 3, biteCd: 0, respawnTimer: 0 };
+    this.shark = { x: CONFIG.batteryPos[0] + 6, z: CONFIG.batteryPos[1] + 2, angle: 0, hp: 3, biteCd: 0, fleeTimer: 0, respawnTimer: 0 };
     this.shelteredNow = false;
     this.cabinDoorOpen = false;
     this.cabinDoorAngle = 0;
@@ -3009,6 +3185,27 @@ class NaufragoGame {
     this.handHidden = false;
     if (this.dom.adminPanel) this.dom.adminPanel.classList.add("hidden");
     if (this.dom.controlsModal) this.dom.controlsModal.classList.add("hidden");
+    if (this.dom.chestModal) this.dom.chestModal.classList.add("hidden");
+    if (this.dom.inventoryModal) this.dom.inventoryModal.classList.add("hidden");
+    if (this.dom.guideModal) this.dom.guideModal.classList.add("hidden");
+    if (this.dom.mapModal) this.dom.mapModal.classList.add("hidden");
+    if (this.dom.journalModal) this.dom.journalModal.classList.add("hidden");
+    if (this.dom.pauseModal) this.dom.pauseModal.classList.add("hidden");
+    this.touchDiveHeld = false;
+    this.touchSurfaceHeld = false;
+    if (this.dom.touchSwimControls) this.dom.touchSwimControls.classList.add("hidden");
+    if (this.microIntroTimer) { clearInterval(this.microIntroTimer); this.microIntroTimer = null; }
+    if (this.microIntroFadeTimer) { clearTimeout(this.microIntroFadeTimer); this.microIntroFadeTimer = null; }
+    if (this.typewriterTimer) { clearInterval(this.typewriterTimer); this.typewriterTimer = null; }
+    if (this.tapActionTimer) { clearTimeout(this.tapActionTimer); this.tapActionTimer = null; }
+    this.joyTouchId = null;
+    if (this.dom.joystickKnob) this.dom.joystickKnob.style.transform = "translate(0, 0)";
+    if (this.dom.joystickBase) {
+      this.dom.joystickBase.style.left = "";
+      this.dom.joystickBase.style.top = "";
+      this.dom.joystickBase.style.bottom = "";
+      this.dom.joystickBase.classList.remove("active");
+    }
     if (this.dom.btnHand) {
       this.dom.btnHand.textContent = "Mano";
       this.dom.btnHand.classList.remove("active");
@@ -3179,6 +3376,82 @@ class NaufragoGame {
 
   renderInventory() { renderInventoryView(this); }
 
+  toggleChest(force) {
+    if (!this.dom.chestModal) return;
+    const open = force !== undefined ? force : this.state !== STATES.CHEST;
+    if (open && this.state === STATES.PLAYING) {
+      this.state = STATES.CHEST;
+      if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+      this.keys.clear();
+      this.renderChest();
+      this.dom.chestModal.classList.remove("hidden");
+      this.updateClickHint();
+    } else if (!open && this.state === STATES.CHEST) {
+      this.state = STATES.PLAYING;
+      this.dom.chestModal.classList.add("hidden");
+      this.updateClickHint();
+    }
+  }
+
+  renderChest() {
+    if (!this.dom.chestList) return;
+    this.dom.chestList.textContent = "";
+    const totalStored = CHEST_ALLOWED_ITEMS.reduce((sum, k) => sum + (this.chestInv[k] || 0), 0);
+    const summary = document.createElement("p");
+    summary.className = "chest-summary";
+    summary.textContent = totalStored > 0
+      ? `Total en cofre: ${totalStored} unidad(es). Solo materiales y víveres no perecederos.`
+      : "Cofre vacío. Guarda aquí madera, piedra, cuerda, agua hervida y comida conservada.";
+    this.dom.chestList.appendChild(summary);
+    const moveItem = (id, toChest, amount) => {
+      if (toChest) {
+        const have = this.inventory[id] || 0;
+        const n = Math.min(amount, have, Math.max(0, 99 - (this.chestInv[id] || 0)));
+        if (n <= 0) return;
+        this.inventory[id] = have - n;
+        this.chestInv[id] = (this.chestInv[id] || 0) + n;
+      } else {
+        const have = this.chestInv[id] || 0;
+        const n = Math.min(amount, have, Math.max(0, 99 - (this.inventory[id] || 0)));
+        if (n <= 0) return;
+        this.chestInv[id] = have - n;
+        this.inventory[id] = (this.inventory[id] || 0) + n;
+      }
+      this.audio.playPickup(true);
+      this.updateHotbarUI();
+      this.renderChest();
+      this.scheduleSave(true);
+    };
+    for (const id of CHEST_ALLOWED_ITEMS) {
+      const meta = ITEM_META[id];
+      if (!meta) continue;
+      const bagQty = this.inventory[id] || 0;
+      const boxQty = this.chestInv[id] || 0;
+      const row = document.createElement("div");
+      row.className = "chest-row" + (bagQty === 0 && boxQty === 0 ? " empty" : "");
+      const label = document.createElement("span");
+      label.textContent = `${meta.name} · Mochila: ${bagQty} · Cofre: ${boxQty}`;
+      row.appendChild(label);
+      const btns = document.createElement("div");
+      btns.className = "chest-row-btns";
+      const mkBtn = (txt, disabled, cb) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "inv-item-btn";
+        b.textContent = txt;
+        b.disabled = disabled;
+        b.addEventListener("click", cb);
+        btns.appendChild(b);
+      };
+      mkBtn("+1", bagQty < 1 || boxQty >= 99, () => moveItem(id, true, 1));
+      mkBtn("+5", bagQty < 1 || boxQty >= 99, () => moveItem(id, true, 5));
+      mkBtn("-1", boxQty < 1 || bagQty >= 99, () => moveItem(id, false, 1));
+      mkBtn("-5", boxQty < 1 || bagQty >= 99, () => moveItem(id, false, 5));
+      row.appendChild(btns);
+      this.dom.chestList.appendChild(row);
+    }
+  }
+
   togglePause(force) {
     const pause = force !== undefined ? force : this.state !== STATES.PAUSED;
     if (pause && (this.state === STATES.PLAYING || this.state === STATES.SHIP_PROLOGUE)) {
@@ -3188,8 +3461,19 @@ class NaufragoGame {
         document.exitPointerLock();
       }
       this.keys.clear();
+      this.touchDiveHeld = false;
+      this.touchSurfaceHeld = false;
+      if (this.dom.touchSwimControls) this.dom.touchSwimControls.classList.add("hidden");
+      this.joyTouchId = null;
       this.joyVec.x = 0;
       this.joyVec.y = 0;
+      if (this.dom.joystickKnob) this.dom.joystickKnob.style.transform = "translate(0, 0)";
+      if (this.dom.joystickBase) {
+        this.dom.joystickBase.style.left = "";
+        this.dom.joystickBase.style.top = "";
+        this.dom.joystickBase.style.bottom = "";
+        this.dom.joystickBase.classList.remove("active");
+      }
       this.dom.pauseModal.classList.remove("hidden");
       this.dom.btnPauseMute.textContent = "Sonido: " + (this.audio.muted ? "Silencio" : "Activo");
       this.dom.btnPauseQuality.textContent = "Calidad: " + CONFIG.quality[this.quality].label;
@@ -3387,16 +3671,28 @@ class NaufragoGame {
       "Si alguien más llegó a tierra… busca humo alto hacia el oeste."
     ];
     let idx = 0;
+    this.dom.microIntroText.classList.remove("fading");
     this.dom.microIntroText.textContent = lines[0];
     this.audio.playRadioStatic(1.1);
     if (this.microIntroTimer) clearInterval(this.microIntroTimer);
+    if (this.microIntroFadeTimer) { clearTimeout(this.microIntroFadeTimer); this.microIntroFadeTimer = null; }
     this.microIntroTimer = setInterval(() => {
       idx++;
       if (idx >= lines.length) {
         this.finishMicroIntro();
         return;
       }
-      this.dom.microIntroText.textContent = lines[idx];
+      this.dom.microIntroText.classList.add("fading");
+      this.microIntroFadeTimer = setTimeout(() => {
+        this.microIntroFadeTimer = null;
+        if (!this.microIntroCb || !this.dom.microIntroText) return;
+        this.dom.microIntroText.textContent = lines[idx];
+        this.dom.microIntroText.classList.remove("fading");
+        if (idx === 1) {
+          this.audio.playThunder();
+          this.audio.playShoreWave();
+        }
+      }, 420);
     }, 5400);
   }
 
@@ -3405,6 +3701,11 @@ class NaufragoGame {
       clearInterval(this.microIntroTimer);
       this.microIntroTimer = null;
     }
+    if (this.microIntroFadeTimer) {
+      clearTimeout(this.microIntroFadeTimer);
+      this.microIntroFadeTimer = null;
+    }
+    if (this.dom.microIntroText) this.dom.microIntroText.classList.remove("fading");
     if (this.dom.microIntro) this.dom.microIntro.classList.add("hidden");
     const cb = this.microIntroCb;
     this.microIntroCb = null;
@@ -3498,6 +3799,20 @@ class NaufragoGame {
     this.waterFilterTimer = typeof d.waterFilterTimer === "number" && Number.isFinite(d.waterFilterTimer) ? clamp(d.waterFilterTimer, 0, 120) : 0;
     this.solarStillStage = typeof d.solarStillStage === "number" && Number.isFinite(d.solarStillStage) ? clamp(Math.floor(d.solarStillStage), 0, 3) : 0;
     this.solarStillTimer = typeof d.solarStillTimer === "number" && Number.isFinite(d.solarStillTimer) ? clamp(d.solarStillTimer, 0, 120) : 0;
+    this.rainCatcherStage = typeof d.rainCatcherStage === "number" && Number.isFinite(d.rainCatcherStage) ? clamp(Math.floor(d.rainCatcherStage), 0, 2) : 0;
+    this.rainCatcherFill = typeof d.rainCatcherFill === "number" && Number.isFinite(d.rainCatcherFill) ? clamp(d.rainCatcherFill, 0, 100) : 0;
+    this.fishTrapStage = typeof d.fishTrapStage === "number" && Number.isFinite(d.fishTrapStage) ? clamp(Math.floor(d.fishTrapStage), 0, 2) : 0;
+    this.fishTrapTimer = typeof d.fishTrapTimer === "number" && Number.isFinite(d.fishTrapTimer) ? clamp(d.fishTrapTimer, 0, 180) : 0;
+    this.chestStage = typeof d.chestStage === "number" && Number.isFinite(d.chestStage) ? clamp(Math.floor(d.chestStage), 0, 2) : 0;
+    this.chestInv = {};
+    if (d.chestInv && typeof d.chestInv === "object" && !Array.isArray(d.chestInv)) {
+      for (const ck of CHEST_ALLOWED_ITEMS) {
+        const cv = d.chestInv[ck];
+        if (typeof cv === "number" && Number.isFinite(cv) && cv > 0) {
+          this.chestInv[ck] = clamp(Math.floor(cv), 0, 99);
+        }
+      }
+    }
     this.smokerTimer = typeof d.smokerTimer === "number" && Number.isFinite(d.smokerTimer) ? clamp(d.smokerTimer, 0, 120) : 0;
     this.smokerItem = (d.smokerItem === "fish" || d.smokerItem === "meat") ? d.smokerItem : "";
     this.rodDur = typeof d.rodDur === "number" && Number.isFinite(d.rodDur) ? clamp(Math.floor(d.rodDur), 0, 10) : 10;
@@ -3507,7 +3822,7 @@ class NaufragoGame {
     this.canopyStage = this.canopyBuilt
       ? 4
       : (typeof d.canopyStage === "number" && Number.isFinite(d.canopyStage) ? clamp(Math.floor(d.canopyStage), 0, 3) : 0);
-    for (const k of ["stone", "charcoal", "cookedFish", "fiber", "rope", "axe", "bandage", "fishingRod", "crab", "cookedCrab", "meat", "cookedMeat", "rawWater", "boiledWater", "smokedFish", "smokedMeat", "wildBerry", "toxicBerry", "palmHat", "canteen", "seaWater", "seaSalt", "saltedFish"]) {
+    for (const k of ["stone", "charcoal", "cookedFish", "fiber", "rope", "axe", "bandage", "fishingRod", "crab", "cookedCrab", "meat", "cookedMeat", "rawWater", "boiledWater", "smokedFish", "smokedMeat", "wildBerry", "toxicBerry", "palmHat", "canteen", "seaWater", "seaSalt", "saltedFish", "raft"]) {
       this.inventory[k] = typeof d.inventory[k] === "number" && Number.isFinite(d.inventory[k])
         ? clamp(Math.floor(d.inventory[k]), 0, 99)
         : 0;
@@ -3690,6 +4005,9 @@ class NaufragoGame {
       this.hasSave = true;
       this.loadSavedGame();
       this.toggleControls(false);
+      for (const m of [this.dom.pauseModal, this.dom.chestModal, this.dom.inventoryModal, this.dom.guideModal, this.dom.mapModal, this.dom.journalModal]) {
+        if (m) m.classList.add("hidden");
+      }
       this.beginPlaying();
       this.showToast("Partida importada correctamente.");
     };
@@ -3724,12 +4042,19 @@ class NaufragoGame {
   // ============================================================================
   // 10. INTERACCIÓN Y BUSHCRAFT
   // ============================================================================
-  selectHotbarSlot(index) {
-    this.selectedSlot = index;
+  selectHotbarSlot(index, fromPointer = false) {
     const slot = this.slotEls[index];
+    if (fromPointer && this.selectedSlot === index && slot && ["coco", "torch", "aloe"].includes(slot.itemId)) {
+      this.useHotbarSlot(index);
+      return;
+    }
+    this.selectedSlot = index;
     if (slot && slot.itemId) {
       const qty = this.inventory[slot.itemId] || 0;
-      this.showToast(`${ITEM_META[slot.itemId].name} (x${qty}) · pulsa E para usar`);
+      const hint = ["coco", "torch", "aloe"].includes(slot.itemId)
+        ? (this.touchMode ? " · Toca otra vez para usar" : " · Pulsa F (o clic x2) para usar")
+        : "";
+      this.showToast(`${ITEM_META[slot.itemId].name} (x${qty})${hint}`);
     }
     this.updateHotbarUI();
   }
@@ -3757,13 +4082,6 @@ class NaufragoGame {
       this.handActionTimer = 0.28;
       this.unlockJournal("medicine");
       this.showToast("Aplicaste aloe: +Salud y quemadura aliviada.");
-      this.scheduleSave();
-    } else if (slot && slot.itemId === "fish" && (this.inventory.fish || 0) > 0 && this.state === STATES.PLAYING) {
-      this.inventory.fish--;
-      this.stats.hunger = clamp(this.stats.hunger + 32, 0, 100);
-      this.stats.energy = clamp(this.stats.energy + 12, 0, 100);
-      this.startEatAnim();
-      this.showToast("Comiste pescado (+Hambre, +Energía).");
       this.scheduleSave();
     }
     this.updateHotbarUI();
@@ -3945,7 +4263,11 @@ class NaufragoGame {
     } else if (this.smokerItem) {
       if (this.smokerTimer > 0) {
         const sLeft = Math.ceil(this.smokerTimer);
-        consider(smx, smz, `Ahumando ${this.smokerItem === "fish" ? "pescado" : "carne"}… (${sLeft} s)`, "need_tool", { msg: `El ahumador tardará ${sLeft} s más (2 min en total).` });
+        if (!this.flags.campfireLit) {
+          consider(smx, smz, `Ahumador en pausa (${sLeft} s) — enciende la fogata`, "need_tool", { msg: "El ahumador necesita la fogata encendida para producir humo." });
+        } else {
+          consider(smx, smz, `Ahumando ${this.smokerItem === "fish" ? "pescado" : "carne"}… (${sLeft} s)`, "need_tool", { msg: `El ahumador tardará ${sLeft} s más (2 min en total).` });
+        }
       } else {
         consider(smx, smz, `Recoger ${this.smokerItem === "fish" ? "Pez ahumado" : "Carne ahumada"}`, "smoker_collect", null);
       }
@@ -3992,6 +4314,56 @@ class NaufragoGame {
       consider(ssx, ssz, activeSun ? `Destilando agua con sol… (${left} s)` : "Destilador en pausa (necesita luz solar)", "need_tool", { msg: activeSun ? `Quedan ${left} s de destilación solar.` : "El destilador solar solo avanza de día y sin tormenta." });
     } else {
       consider(ssx, ssz, "Beber agua del destilador (+50 Sed pura)", "still_drink", null);
+    }
+
+    // Colector de lluvia (2 etapas; se llena automáticamente con lluvia, tormenta o niebla densa)
+    const [rcx, rcz] = CONFIG.rainCatcherPos;
+    if (this.rainCatcherStage < 2) {
+      const rcSteps = [
+        { need: "wood", qty: 2, extra: "rope", extraQty: 1, label: "Estructura (2 Madera, 1 Cuerda)" },
+        { need: "leaf", qty: 3, extra: null, extraQty: 0, label: "Embudo de hojas (3 Hojas)" }
+      ];
+      const st = rcSteps[this.rainCatcherStage] || rcSteps[0];
+      const ok = (this.inventory[st.need] || 0) >= st.qty && (!st.extra || (this.inventory[st.extra] || 0) >= st.extraQty);
+      consider(rcx, rcz, ok ? `Colector lluvia (${this.rainCatcherStage + 1}/2): ${st.label}` : `Colector (${this.rainCatcherStage + 1}/2): falta ${st.label}`, "rain_step", st);
+    } else if (this.rainCatcherFill >= 40) {
+      consider(rcx, rcz, `Beber agua de lluvia (${Math.round(this.rainCatcherFill)}%)`, "rain_drink", null);
+    } else {
+      consider(rcx, rcz, `Colector de lluvia (${Math.round(this.rainCatcherFill)}%) — espera lluvia o niebla`, "need_tool", { msg: `Llenado actual: ${Math.round(this.rainCatcherFill)}%. Se llena solo al llover o con niebla densa.` });
+    }
+
+    // Trampa de peces en la orilla (2 etapas; atrapa 1 pez cada 3 min)
+    const [ftx, ftz] = CONFIG.fishTrapPos;
+    if (this.fishTrapStage < 2) {
+      const ftSteps = [
+        { need: "wood", qty: 2, extra: "fiber", extraQty: 1, label: "Armazón (2 Madera, 1 Fibra)" },
+        { need: "rope", qty: 2, extra: null, extraQty: 0, label: "Embudo y boya (2 Cuerda)" }
+      ];
+      const st = ftSteps[this.fishTrapStage] || ftSteps[0];
+      const ok = (this.inventory[st.need] || 0) >= st.qty && (!st.extra || (this.inventory[st.extra] || 0) >= st.extraQty);
+      consider(ftx, ftz, ok ? `Trampa de peces (${this.fishTrapStage + 1}/2): ${st.label}` : `Trampa (${this.fishTrapStage + 1}/2): falta ${st.label}`, "trap_step", st);
+    } else if (this.fishTrapTimer <= 0) {
+      consider(ftx, ftz, "Recoger pez atrapado (+1 Pez)", "trap_collect", null);
+    } else {
+      const fLeft = Math.ceil(this.fishTrapTimer);
+      consider(ftx, ftz, `Trampa de peces activa… (${fLeft} s)`, "need_tool", { msg: `Siguiente captura pasiva en ${fLeft} s.` });
+    }
+
+    // Cofre de madera junto a la cabaña (2 etapas; almacena reservas)
+    const chx = this.cabinPos[0] + 2.9;
+    const chz = this.cabinPos[1] + 2.2;
+    if (this.chestStage < 2) {
+      if (this.chestStage > 0 || this.cabinBuilt || this.flags.shelterBuilt) {
+        const chSteps = [
+          { need: "wood", qty: 3, extra: null, extraQty: 0, label: "Caja base (3 Madera)" },
+          { need: "wood", qty: 1, extra: "rope", extraQty: 1, label: "Tapa y cierre (1 Madera, 1 Cuerda)" }
+        ];
+        const st = chSteps[this.chestStage] || chSteps[0];
+        const ok = (this.inventory[st.need] || 0) >= st.qty && (!st.extra || (this.inventory[st.extra] || 0) >= st.extraQty);
+        consider(chx, chz, ok ? `Cofre (${this.chestStage + 1}/2): ${st.label}` : `Cofre (${this.chestStage + 1}/2): falta ${st.label}`, "chest_step", st);
+      }
+    } else {
+      consider(chx, chz, "Abrir cofre de madera", "chest_open", null);
     }
 
     // Recoger agua de mar en la orilla para evaporarla y obtener sal marina
@@ -4355,6 +4727,35 @@ class NaufragoGame {
       } else if (sec.id === "tribe") {
         this.unlockJournal("night_presence", true);
         this.showToast("Tótem antiguo: restos de otro naufragio en tu Diario (Pistas).");
+      } else if (sec.id === "cave_note") {
+        this.inventory.bandage = clamp((this.inventory.bandage || 0) + 1, 0, 99);
+        this.inventory.charcoal = clamp((this.inventory.charcoal || 0) + 2, 0, 99);
+        this.unlockJournal("manual_cueva", true);
+        this.updateHotbarUI();
+        this.showToast("Cueva norte: +1 Venda, +2 Carbón y nota en tu Diario (Pistas).");
+      } else if (sec.id === "crew_bag_west") {
+        this.inventory.bandage = clamp((this.inventory.bandage || 0) + 1, 0, 99);
+        this.inventory.boiledWater = clamp((this.inventory.boiledWater || 0) + 1, 0, 99);
+        this.inventory.fiber = clamp((this.inventory.fiber || 0) + 2, 0, 99);
+        this.updateHotbarUI();
+        this.showToast("Mochila (oeste): +1 Venda, +1 Agua hervida, +2 Fibra.");
+      } else if (sec.id === "crew_bag_east") {
+        this.inventory.seaSalt = clamp((this.inventory.seaSalt || 0) + 1, 0, 99);
+        this.inventory.smokedMeat = clamp((this.inventory.smokedMeat || 0) + 1, 0, 99);
+        this.inventory.rope = clamp((this.inventory.rope || 0) + 1, 0, 99);
+        this.updateHotbarUI();
+        this.showToast("Mochila (este): +1 Sal marina, +1 Carne ahumada, +1 Cuerda.");
+      } else if (sec.id === "crew_bag_ridge") {
+        this.inventory.bandage = clamp((this.inventory.bandage || 0) + 1, 0, 99);
+        this.inventory.boiledWater = clamp((this.inventory.boiledWater || 0) + 1, 0, 99);
+        this.inventory.charcoal = clamp((this.inventory.charcoal || 0) + 1, 0, 99);
+        this.updateHotbarUI();
+        this.showToast("Mochila (ladera): +1 Venda, +1 Agua hervida, +1 Carbón.");
+      } else if (sec.id === "camp_note_west") {
+        this.showToast("Diario de guardia leído: añadido a Pistas (J).");
+      } else if (sec.id === "camp_note_east") {
+        this.unlockJournal("night_presence", true);
+        this.showToast("Placa grabada leída: añadido a Pistas (J).");
       } else {
         this.showToast("Hallazgo añadido a tu Diario personal.");
       }
@@ -4452,6 +4853,11 @@ class NaufragoGame {
       this.scheduleSave(true);
     } else if (t.action === "smoker_collect") {
       if (!this.smokerItem || this.smokerTimer > 0) return;
+      const targetKey = this.smokerItem === "fish" ? "smokedFish" : "smokedMeat";
+      if ((this.inventory[targetKey] || 0) >= 99) {
+        this.showToast("Inventario lleno (máx. 99). Libera espacio antes de recoger.");
+        return;
+      }
       if (this.smokerItem === "fish") {
         this.inventory.smokedFish = clamp((this.inventory.smokedFish || 0) + 1, 0, 99);
         this.showToast("Recogiste Pez ahumado (no se echa a perder).");
@@ -4692,6 +5098,10 @@ class NaufragoGame {
       this.scheduleSave(true);
     } else if (t.action === "campfire_boil") {
       if ((this.inventory.rawWater || 0) < 1) return;
+      if ((this.inventory.boiledWater || 0) >= 99) {
+        this.showToast("Inventario lleno de agua hervida (máx. 99).");
+        return;
+      }
       this.inventory.rawWater--;
       this.inventory.boiledWater = clamp((this.inventory.boiledWater || 0) + 1, 0, 99);
       this.audio.playCrackle();
@@ -4717,22 +5127,34 @@ class NaufragoGame {
       this.scheduleSave(true);
     } else if (t.action === "campfire_cook") {
       if ((this.inventory.fish || 0) < 1) return;
+      if ((this.inventory.cookedFish || 0) >= 99) {
+        this.showToast("Inventario lleno de pez asado (máx. 99).");
+        return;
+      }
       this.inventory.fish--;
-      this.inventory.cookedFish = (this.inventory.cookedFish || 0) + 1;
+      this.inventory.cookedFish = clamp((this.inventory.cookedFish || 0) + 1, 0, 99);
       this.audio.playCrackle();
       this.showToast("¡Pez asado listo en tu Inventario (I)!");
       this.updateHotbarUI();
       this.scheduleSave(true);
     } else if (t.action === "campfire_cook_crab") {
       if ((this.inventory.crab || 0) < 1) return;
+      if ((this.inventory.cookedCrab || 0) >= 99) {
+        this.showToast("Inventario lleno de cangrejo asado (máx. 99).");
+        return;
+      }
       this.inventory.crab--;
-      this.inventory.cookedCrab = (this.inventory.cookedCrab || 0) + 1;
+      this.inventory.cookedCrab = clamp((this.inventory.cookedCrab || 0) + 1, 0, 99);
       this.audio.playCrackle();
       this.showToast("¡Cangrejo asado listo en tu Inventario (I)!");
       this.updateHotbarUI();
       this.scheduleSave(true);
     } else if (t.action === "campfire_salt") {
       if ((this.inventory.seaWater || 0) < 1) return;
+      if ((this.inventory.seaSalt || 0) >= 99) {
+        this.showToast("Inventario lleno de sal marina (máx. 99).");
+        return;
+      }
       this.inventory.seaWater--;
       this.inventory.seaSalt = clamp((this.inventory.seaSalt || 0) + 1, 0, 99);
       this.audio.playCrackle();
@@ -4774,10 +5196,92 @@ class NaufragoGame {
       this.audio.playPickup(true);
       this.showToast("Bebiste agua destilada pura (+50 Sed, +6 Salud). Siguiente carga en 2 min de sol.");
       this.scheduleSave();
+    } else if (t.action === "rain_step") {
+      const st = t.data;
+      if ((this.inventory[st.need] || 0) < st.qty || (st.extra && (this.inventory[st.extra] || 0) < st.extraQty)) {
+        this.showToast("Faltan materiales para esta etapa del colector de lluvia.");
+        return;
+      }
+      this.inventory[st.need] -= st.qty;
+      if (st.extra) this.inventory[st.extra] -= st.extraQty;
+      this.rainCatcherStage++;
+      this.audio.playPickup(this.rainCatcherStage >= 2);
+      if (this.rainCatcherStage >= 2) {
+        this.unlockJournal("manual_colector");
+        this.showToast("Colector de lluvia listo (2/2). Se llenará solo cuando llueva o haya niebla densa.");
+      } else {
+        this.showToast(`Colector (${this.rainCatcherStage}/2): ${st.label}`);
+      }
+      this.updateHotbarUI();
+      this.scheduleSave(true);
+    } else if (t.action === "rain_drink") {
+      if (this.rainCatcherFill < 40) return;
+      this.rainCatcherFill = Math.max(0, this.rainCatcherFill - 40);
+      this.stats.thirst = clamp(this.stats.thirst + 55, 0, 100);
+      this.stats.health = clamp(this.stats.health + 6, 0, 100);
+      this.morale = clamp((this.morale ?? 100) + 4, 0, 100);
+      this.audio.playPickup(true);
+      this.showToast(`Bebiste agua de lluvia limpia (+55 Sed, +6 Salud). Reserva: ${Math.round(this.rainCatcherFill)}%.`);
+      this.scheduleSave();
+    } else if (t.action === "trap_step") {
+      const st = t.data;
+      if ((this.inventory[st.need] || 0) < st.qty || (st.extra && (this.inventory[st.extra] || 0) < st.extraQty)) {
+        this.showToast("Faltan materiales para esta etapa de la trampa de peces.");
+        return;
+      }
+      this.inventory[st.need] -= st.qty;
+      if (st.extra) this.inventory[st.extra] -= st.extraQty;
+      this.fishTrapStage++;
+      this.audio.playPickup(this.fishTrapStage >= 2);
+      if (this.fishTrapStage >= 2) {
+        this.fishTrapTimer = 180;
+        this.unlockJournal("manual_trampa");
+        this.showToast("Trampa de peces activa (2/2). Atrapa 1 pez cada 3 min reales.");
+      } else {
+        this.showToast(`Trampa (${this.fishTrapStage}/2): ${st.label}`);
+      }
+      this.updateHotbarUI();
+      this.scheduleSave(true);
+    } else if (t.action === "trap_collect") {
+      if (this.fishTrapTimer > 0) return;
+      if ((this.inventory.fish || 0) >= 99) {
+        this.showToast("Inventario lleno de pescado (máx. 99).");
+        return;
+      }
+      this.fishTrapTimer = 180;
+      this.inventory.fish = clamp((this.inventory.fish || 0) + 1, 0, 99);
+      this.audio.playPickup(true);
+      this.showToast("+1 Pez recogido de la trampa costera.");
+      this.updateHotbarUI();
+      this.scheduleSave(true);
+    } else if (t.action === "chest_step") {
+      const st = t.data;
+      if ((this.inventory[st.need] || 0) < st.qty || (st.extra && (this.inventory[st.extra] || 0) < st.extraQty)) {
+        this.showToast("Faltan materiales para esta etapa del cofre de madera.");
+        return;
+      }
+      this.inventory[st.need] -= st.qty;
+      if (st.extra) this.inventory[st.extra] -= st.extraQty;
+      this.chestStage++;
+      this.audio.playPickup(this.chestStage >= 2);
+      if (this.chestStage >= 2) {
+        this.unlockJournal("manual_cofre");
+        this.showToast("Cofre de madera listo (2/2). Acércate para guardar tus reservas.");
+      } else {
+        this.showToast(`Cofre (${this.chestStage}/2): ${st.label}`);
+      }
+      this.updateHotbarUI();
+      this.scheduleSave(true);
+    } else if (t.action === "chest_open") {
+      this.toggleChest(true);
     } else if (t.action === "campfire_cook_meat") {
       if ((this.inventory.meat || 0) < 1) return;
+      if ((this.inventory.cookedMeat || 0) >= 99) {
+        this.showToast("Inventario lleno de carne asada (máx. 99).");
+        return;
+      }
       this.inventory.meat--;
-      this.inventory.cookedMeat = (this.inventory.cookedMeat || 0) + 1;
+      this.inventory.cookedMeat = clamp((this.inventory.cookedMeat || 0) + 1, 0, 99);
       this.audio.playCrackle();
       this.showToast("¡Carne asada lista en tu Inventario (I)!");
       this.updateHotbarUI();
@@ -4828,6 +5332,27 @@ class NaufragoGame {
 
   advanceMinutes(delta) {
     this.minutes += delta;
+    if (delta >= 60) {
+      // Al dormir varias horas, los sistemas pasivos avanzan y el fuego consume leña real
+      if (this.waterFilterBuilt && this.waterFilterTimer > 0) this.waterFilterTimer = 0;
+      if (this.fishTrapStage >= 2 && this.fishTrapTimer > 0) this.fishTrapTimer = 0;
+      if (this.smokerItem && this.smokerTimer > 0 && this.flags.campfireLit) this.smokerTimer = 0;
+      if (this.solarStillStage >= 3 && this.solarStillTimer > 0 && this.nightFactor < 0.55 && this.weather !== "Tormenta") {
+        this.solarStillTimer = 0;
+      }
+      if (this.rainCatcherStage >= 2 && this.rainCatcherFill < 100) {
+        if (this.weather === "Lluvia" || this.weather === "Tormenta") this.rainCatcherFill = 100;
+        else if (this.weather === "Niebla densa") this.rainCatcherFill = Math.min(100, this.rainCatcherFill + delta * 0.2);
+      }
+      if (this.flags.campfireLit) {
+        const fuelLoss = delta * (this.windbreakBuilt ? 0.08 : 0.14);
+        this.campfireFuel = Math.max(0, this.campfireFuel - fuelLoss);
+        if (this.campfireFuel <= 0) this.flags.campfireLit = false;
+      }
+      if (this.cabinBuilt && this.cabinStoveStage >= 3 && this.cabinStoveFuel > 0) {
+        this.cabinStoveFuel = Math.max(0, this.cabinStoveFuel - delta * 0.11);
+      }
+    }
     while (this.minutes >= 1440) {
       this.minutes -= 1440;
       this.day++;
@@ -4966,7 +5491,26 @@ class NaufragoGame {
           this.showToast("Tu destilador solar en la playa ya condensó agua pura.");
         }
       }
-      if (this.smokerItem && this.smokerTimer > 0) {
+      if (this.rainCatcherStage >= 2 && this.rainCatcherFill < 100) {
+        const prevFill = this.rainCatcherFill;
+        if (this.weather === "Lluvia" || this.weather === "Tormenta") {
+          this.rainCatcherFill = Math.min(100, this.rainCatcherFill + 12 * dt);
+        } else if (this.weather === "Niebla densa") {
+          this.rainCatcherFill = Math.min(100, this.rainCatcherFill + 2.5 * dt);
+        }
+        if (prevFill < 40 && this.rainCatcherFill >= 40) {
+          this.audio.playPickup(true);
+          this.showToast("Tu colector de lluvia ya tiene agua limpia para beber.");
+        }
+      }
+      if (this.fishTrapStage >= 2 && this.fishTrapTimer > 0) {
+        this.fishTrapTimer = Math.max(0, this.fishTrapTimer - dt);
+        if (this.fishTrapTimer <= 0) {
+          this.audio.playPickup(true);
+          this.showToast("¡Hay un pez atrapado en tu trampa de la orilla!");
+        }
+      }
+      if (this.smokerItem && this.smokerTimer > 0 && this.flags.campfireLit) {
         this.smokerTimer = Math.max(0, this.smokerTimer - dt);
         if (this.smokerTimer <= 0) {
           this.audio.playPickup(true);
@@ -5010,7 +5554,8 @@ class NaufragoGame {
       const inCabin = this.cabinBuilt && Math.abs(this.player.x - cabX2) < 2.85 && Math.abs(this.player.z - cabZ2) < 2.55;
       const inShelter = this.flags.shelterBuilt && Math.hypot(this.player.x - this.shelterPos[0], this.player.z - this.shelterPos[1]) < 1.9;
       const inCanopy = this.canopyBuilt && Math.abs(this.player.x - this.canopyPos[0]) < 1.95 && Math.abs(this.player.z - this.canopyPos[1]) < 1.85;
-      const shelteredNow = inCabin || inShelter || inCanopy;
+      const inCave = Math.hypot(this.player.x - CONFIG.cavePos[0], this.player.z - CONFIG.cavePos[1]) < 4.2 && this.player.z <= CONFIG.cavePos[1] + 1.5;
+      const shelteredNow = inCabin || inShelter || inCanopy || inCave;
       this.shelteredNow = shelteredNow;
       const stoveLit = this.cabinBuilt && this.cabinStoveStage >= 3 && (this.cabinStoveFuel || 0) > 0;
       if (stoveLit) {
@@ -5370,7 +5915,8 @@ class NaufragoGame {
       const wx = moveX * cos + moveZ * sin;
       const wz = -moveX * sin + moveZ * cos;
 
-      const curSpeed = CONFIG.moveSpeed * (this.adminFly ? 6.0 : speedMult);
+      const raftMult = (this.inWater && !this.underwater && (this.inventory.raft || 0) > 0) ? 1.85 : 1.0;
+      const curSpeed = CONFIG.moveSpeed * (this.adminFly ? 6.0 : speedMult * raftMult);
       const nx = clamp(this.player.x + wx * curSpeed * dt, CONFIG.bounds.minX, CONFIG.bounds.maxX);
       const nz = clamp(this.player.z + wz * curSpeed * dt, CONFIG.bounds.minZ, CONFIG.bounds.maxZ);
 
@@ -5729,17 +6275,24 @@ class NaufragoGame {
         this.inWater = true;
         this.swimY = Math.max(groundY + 0.9, tideY - 0.35);
       }
-      const diveDown = this.keys.has("KeyC");
-      const swimUp = this.keys.has("Space");
+      const diveDown = this.keys.has("KeyC") || this.touchDiveHeld;
+      const swimUp = this.keys.has("Space") || this.touchSurfaceHeld;
+      const movingFwd = this.keys.has("KeyW") || this.keys.has("ArrowUp") || this.joyVec.y < -0.25;
       if (diveDown) this.swimY -= 2.4 * dt;
       else if (swimUp) this.swimY += 2.6 * dt;
-      else if (this.player.pitch < -0.32 && (this.keys.has("KeyW") || this.keys.has("ArrowUp"))) this.swimY -= 1.6 * dt;
+      else if (this.player.pitch < -0.28 && movingFwd) this.swimY -= 1.8 * dt;
+      else if (this.player.pitch > 0.25 && this.joyVec.y < -0.25) this.swimY += 1.8 * dt;
       this.swimY = clamp(this.swimY, groundY + 0.55, tideY + 0.25);
       this.underwater = this.swimY < tideY - 0.05;
     } else {
       this.inWater = false;
       this.underwater = false;
+      this.touchDiveHeld = false;
+      this.touchSurfaceHeld = false;
       this.swimY = groundY;
+    }
+    if (this.dom.touchSwimControls) {
+      this.dom.touchSwimControls.classList.toggle("hidden", !(this.touchMode && this.inWater && this.state === STATES.PLAYING));
     }
 
     if (this.underwater) {
@@ -5918,1055 +6471,7 @@ class NaufragoGame {
   }
 
   render() {
-    const gl = this.gl;
-    this.trisDrawn = 0;
-    this.updateDayNightLighting();
-
-    gl.clearColor(this.skyColor[0], this.skyColor[1], this.skyColor[2], 1.0);
-    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-
-    // Cámara
-    let camX, camY, camZ, lookX, lookY, lookZ;
-    if (this.state === STATES.PROLOGUE) {
-      const sway = Math.sin(this.simTime * 0.15) * 0.12;
-      camX = -1.5;
-      camZ = 6.2;
-      camY = getTerrainHeight(camX, camZ) + CONFIG.eyeHeight;
-      lookX = camX + Math.sin(sway) * 5;
-      lookY = camY - 0.1;
-      lookZ = camZ - 10;
-    } else {
-      camX = this.player.x;
-      camZ = this.player.z;
-      const baseH = this.adminFly ? this.flyY : (this.inWater ? this.swimY : getTerrainHeight(camX, camZ));
-      camY = baseH + (this.adminFly ? 0 : (this.inWater ? 0.2 : this.currentEyeHeight));
-      const cp = Math.cos(this.player.pitch);
-      lookX = camX - Math.sin(this.player.yaw) * cp * 8;
-      lookY = camY + Math.sin(this.player.pitch) * 8;
-      lookZ = camZ - Math.cos(this.player.yaw) * cp * 8;
-    }
-
-    const isSubmerged = this.state !== STATES.PROLOGUE && camY < 0.0;
-    const activeFogNear = isSubmerged ? 2.0 : (this.weather === "Niebla densa" ? 8.0 : CONFIG.fogNear);
-    const qPre = CONFIG.quality[this.quality] || CONFIG.quality.normal;
-    const activeFogFar = isSubmerged ? 28.0 : (this.weather === "Niebla densa" ? 44.0 : qPre.fogFar);
-    if (isSubmerged) {
-      this.fogColor[0] = 0.06; this.fogColor[1] = 0.34; this.fogColor[2] = 0.42;
-      this.skyHorizon[0] = 0.06; this.skyHorizon[1] = 0.34; this.skyHorizon[2] = 0.42;
-      this.skyZenith[0] = 0.03; this.skyZenith[1] = 0.19; this.skyZenith[2] = 0.28;
-    }
-
-    mat4LookAt(this.viewMat, camX, camY, camZ, lookX, lookY, lookZ);
-    mat4Multiply(this.viewProjMat, this.projMat, this.viewMat);
-
-    // Base ortonormal de la cámara (para cielo atmosférico)
-    this.camPosVec[0] = camX; this.camPosVec[1] = camY; this.camPosVec[2] = camZ;
-    normalize3(this.camFwdVec, lookX - camX, lookY - camY, lookZ - camZ);
-    normalize3(this.camRightVec, -this.camFwdVec[2], 0, this.camFwdVec[0]);
-    normalize3(
-      this.camUpVec,
-      this.camRightVec[1] * this.camFwdVec[2] - this.camRightVec[2] * this.camFwdVec[1],
-      this.camRightVec[2] * this.camFwdVec[0] - this.camRightVec[0] * this.camFwdVec[2],
-      this.camRightVec[0] * this.camFwdVec[1] - this.camRightVec[1] * this.camFwdVec[0]
-    );
-
-    const q = CONFIG.quality[this.quality] || CONFIG.quality.normal;
-
-    // 0. Cielo atmosférico con gradiente + disco solar/lunar
-    gl.depthMask(false);
-    gl.disable(gl.DEPTH_TEST);
-    gl.useProgram(this.progSky);
-    gl.uniform3fv(this.locSky.uCamFwd, this.camFwdVec);
-    gl.uniform3fv(this.locSky.uCamRight, this.camRightVec);
-    gl.uniform3fv(this.locSky.uCamUp, this.camUpVec);
-    gl.uniform1f(this.locSky.uTanHalfFov, Math.tan((this.currentFov || CONFIG.fovRad) * 0.5));
-    gl.uniform1f(this.locSky.uAspect, this.canvas.width / Math.max(1, this.canvas.height));
-    gl.uniform3fv(this.locSky.uSunDir, this.sunDir);
-    gl.uniform3fv(this.locSky.uSkyZenith, this.skyZenith);
-    gl.uniform3fv(this.locSky.uSkyHorizon, this.skyHorizon);
-    gl.uniform3fv(this.locSky.uSunGlowColor, this.sunGlowColor);
-    gl.uniform1f(this.locSky.uSunVis, this.sunVis);
-    gl.uniform1f(this.locSky.uSkyFX, q.skyFX);
-    gl.uniform1f(this.locSky.uTime, this.simTime);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.meshes.skyQuad.buffer);
-    if (this.locLit.aNormal >= 0) gl.disableVertexAttribArray(this.locLit.aNormal);
-    if (this.locLit.aColor >= 0) gl.disableVertexAttribArray(this.locLit.aColor);
-    gl.enableVertexAttribArray(this.locSky.aPos);
-    gl.vertexAttribPointer(this.locSky.aPos, 2, gl.FLOAT, false, 8, 0);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, this.meshes.skyQuad.vertexCount);
-    gl.enable(gl.DEPTH_TEST);
-    gl.depthMask(true);
-
-    const fireIntensity = this.flags.campfireLit
-      ? 0.9 + Math.sin(this.simTime * 11.3) * 0.15 + Math.cos(this.simTime * 7.1) * 0.1
-      : 0;
-
-    // Antorcha móvil del jugador
-    const torchIntensity = this.torchLit
-      ? 0.95 + Math.sin(this.simTime * 14.0) * 0.12
-      : 0;
-    this.torchWorldPos[0] = camX - Math.sin(this.player.yaw) * 0.65;
-    this.torchWorldPos[1] = camY - 0.15;
-    this.torchWorldPos[2] = camZ - Math.cos(this.player.yaw) * 0.65;
-
-    const windStrength = this.weather === "Tormenta" ? 2.1 : (this.weather === "Lluvia" ? 1.45 : (this.weather === "Nublado" ? 1.0 : 0.72));
-
-    // Textura procedural en unidad 0
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.detailTex);
-
-    // 1. Escena estática + estructuras + recolectables
-    gl.useProgram(this.progLit);
-    gl.uniformMatrix4fv(this.locLit.uViewProj, false, this.viewProjMat);
-    gl.uniformMatrix4fv(this.locLit.uModel, false, this.identityMat);
-    gl.uniform1f(this.locLit.uTime, this.simTime);
-    gl.uniform1f(this.locLit.uWindStrength, windStrength);
-    gl.uniform3fv(this.locLit.uSunDir, this.sunDir);
-    gl.uniform3fv(this.locLit.uSunColor, this.sunColor);
-    gl.uniform3fv(this.locLit.uHemiSky, this.hemiSky);
-    gl.uniform3fv(this.locLit.uHemiGround, this.hemiGround);
-    gl.uniform3fv(this.locLit.uFirePos, this.fireWorldPos);
-    gl.uniform1f(this.locLit.uFireIntensity, fireIntensity);
-    gl.uniform3fv(this.locLit.uTorchPos, this.torchWorldPos);
-    gl.uniform1f(this.locLit.uTorchIntensity, torchIntensity);
-    gl.uniform3fv(this.locLit.uCamPos, this.camPosVec);
-    gl.uniform1i(this.locLit.uDetailTex, 0);
-    gl.uniform1f(this.locLit.uDetailStrength, q.detail);
-    gl.uniform1f(this.locLit.uUltraFX, q.ultraFX);
-    gl.uniform3fv(this.locLit.uFogColor, this.fogColor);
-    gl.uniform1f(this.locLit.uFogNear, activeFogNear);
-    gl.uniform1f(this.locLit.uFogFar, activeFogFar);
-
-    this.bindLitMesh(this.meshes.world);
-    gl.drawArrays(gl.TRIANGLES, 0, this.meshes.world.vertexCount);
-    this.trisDrawn += this.meshes.world.triCount;
-
-    // Vegetación extra densa sectorizada (4×2) con culling espacial por distancia/vista
-    if (q.shadows > 0.01 && this.meshes.foliageExtraSectors) {
-      for (const sec of this.meshes.foliageExtraSectors) {
-        const sdx = sec.cx - camX;
-        const sdz = sec.cz - camZ;
-        const sdist = Math.hypot(sdx, sdz);
-        if (sdist > 250) continue;
-        if (sdist > 115 && (sdx * this.camFwdVec[0] + sdz * this.camFwdVec[2]) < -75) continue;
-        this.bindLitMesh(sec.mesh);
-        gl.drawArrays(gl.TRIANGLES, 0, sec.mesh.vertexCount);
-        this.trisDrawn += sec.mesh.triCount;
-      }
-    }
-
-    // Arroyo de agua dulce (estático, sin parpadeo ni z-fighting)
-    this.bindLitMesh(this.meshes.stream);
-    gl.drawArrays(gl.TRIANGLES, 0, this.meshes.stream.vertexCount);
-    this.trisDrawn += this.meshes.stream.triCount;
-
-    // Etapas construidas de la fogata (trasladadas si el jugador la colocó en otro sitio)
-    if (this.campfireStage > 0) {
-      const fdx = this.campfirePos[0] - CONFIG.campfirePos[0];
-      const fdz = this.campfirePos[1] - CONFIG.campfirePos[1];
-      const fdy = getTerrainHeight(this.campfirePos[0], this.campfirePos[1]) - getTerrainHeight(CONFIG.campfirePos[0], CONFIG.campfirePos[1]);
-      mat4SetTRS(this.modelMat, fdx, fdy, fdz, 1, 1, 1, 0);
-      gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-      for (let i = 0; i < this.campfireStage; i++) {
-        const m = this.meshes.fireStages[i];
-        if (!m) continue;
-        this.bindLitMesh(m);
-        gl.drawArrays(gl.TRIANGLES, 0, m.vertexCount);
-        this.trisDrawn += m.triCount;
-      }
-      gl.uniformMatrix4fv(this.locLit.uModel, false, this.identityMat);
-    }
-
-    // Filtro de agua junto al arroyo (oculto hasta tener todos los materiales; crece en 4 etapas)
-    const canBuildFilter = (this.inventory.wood || 0) >= 2 && (this.inventory.stone || 0) >= 2 && (this.inventory.charcoal || 0) >= 1;
-    if (!this.waterFilterBuilt && (this.waterFilterStage > 0 || canBuildFilter)) {
-      this.bindLitMesh(this.meshes.waterFilterGhost);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.waterFilterGhost.vertexCount);
-      this.trisDrawn += this.meshes.waterFilterGhost.triCount;
-    }
-    for (let i = 0; i < Math.min(this.waterFilterStage, this.meshes.waterFilterStages.length); i++) {
-      const m = this.meshes.waterFilterStages[i];
-      this.bindLitMesh(m);
-      gl.drawArrays(gl.TRIANGLES, 0, m.vertexCount);
-      this.trisDrawn += m.triCount;
-    }
-    if (this.meshes.solarStillStages) {
-      for (let i = 0; i < Math.min(this.solarStillStage || 0, this.meshes.solarStillStages.length); i++) {
-        const sm = this.meshes.solarStillStages[i];
-        this.bindLitMesh(sm);
-        gl.drawArrays(gl.TRIANGLES, 0, sm.vertexCount);
-        this.trisDrawn += sm.triCount;
-      }
-    }
-
-    // Guía + 8 etapas visuales de la cabaña grande (trasladada si se colocó en otro sitio)
-    const cdx = this.cabinPos[0] - CONFIG.cabinPos[0];
-    const cdz = this.cabinPos[1] - CONFIG.cabinPos[1];
-    const cdy = getTerrainHeight(this.cabinPos[0], this.cabinPos[1]) - getTerrainHeight(CONFIG.cabinPos[0], CONFIG.cabinPos[1]);
-    mat4SetTRS(this.modelMat, cdx, cdy, cdz, 1, 1, 1, 0);
-    gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-    const cabinUnlockedRender = this.cabinBuilt || this.cabinStage > 0 || (this.flags.shelterBuilt && (this.inventory.wood || 0) >= 4);
-    if (!this.cabinBuilt && cabinUnlockedRender) {
-      this.bindLitMesh(this.meshes.cabinGhost);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.cabinGhost.vertexCount);
-      this.trisDrawn += this.meshes.cabinGhost.triCount;
-    }
-    const showCabStages = this.cabinBuilt ? 8 : Math.min(this.cabinStage, this.meshes.cabinStages.length);
-    for (let i = 0; i < showCabStages; i++) {
-      const m = this.meshes.cabinStages[i];
-      this.bindLitMesh(m);
-      gl.drawArrays(gl.TRIANGLES, 0, m.vertexCount);
-      this.trisDrawn += m.triCount;
-    }
-    gl.uniformMatrix4fv(this.locLit.uModel, false, this.identityMat);
-    if (this.cabinBuilt) {
-      const [cabX, cabZ] = this.cabinPos;
-      const cabY = getTerrainHeight(cabX, cabZ);
-      mat4SetTRS(this.modelMat, cabX - 0.74, cabY + 0.22, cabZ + 2.55, 1, 1, 1, this.cabinDoorAngle);
-      gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-      this.bindLitMesh(this.meshes.cabinDoor);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.cabinDoor.vertexCount);
-      this.trisDrawn += this.meshes.cabinDoor.triCount;
-      const [ox, oz] = CONFIG.cabinPos;
-      if (this.cabinWinStage > 0 || this.cabinStoveStage > 0) {
-        mat4SetTRS(this.modelMat, cabX - ox, cabY - getTerrainHeight(ox, oz), cabZ - oz, 1, 1, 1, 0);
-        gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-        for (let i = 0; i < Math.min(this.cabinWinStage || 0, this.meshes.cabinWinStages.length); i++) {
-          const wm = this.meshes.cabinWinStages[i];
-          this.bindLitMesh(wm);
-          gl.drawArrays(gl.TRIANGLES, 0, wm.vertexCount);
-          this.trisDrawn += wm.triCount;
-        }
-        for (let i = 0; i < Math.min(this.cabinStoveStage || 0, this.meshes.cabinStoveStages.length); i++) {
-          const sm = this.meshes.cabinStoveStages[i];
-          this.bindLitMesh(sm);
-          gl.drawArrays(gl.TRIANGLES, 0, sm.vertexCount);
-          this.trisDrawn += sm.triCount;
-        }
-        if (this.cabinStoveStage >= 3 && (this.cabinStoveFuel || 0) > 0 && this.meshes.cabinStoveEmbers) {
-          this.bindLitMesh(this.meshes.cabinStoveEmbers);
-          gl.drawArrays(gl.TRIANGLES, 0, this.meshes.cabinStoveEmbers.vertexCount);
-          this.trisDrawn += this.meshes.cabinStoveEmbers.triCount;
-        }
-      }
-      gl.uniformMatrix4fv(this.locLit.uModel, false, this.identityMat);
-    }
-
-    // Barco destrozado en el horizonte (escalado 1.95x alrededor de su centro)
-    const [wkx, wkz] = CONFIG.wreckPos;
-    const wkS = 1.95;
-    mat4SetTRS(this.modelMat, wkx * (1 - wkS), 0, wkz * (1 - wkS), wkS, wkS, wkS, 0);
-    gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-    this.bindLitMesh(this.meshes.wreck);
-    gl.drawArrays(gl.TRIANGLES, 0, this.meshes.wreck.vertexCount);
-    this.trisDrawn += this.meshes.wreck.triCount;
-    gl.uniformMatrix4fv(this.locLit.uModel, false, this.identityMat);
-
-    // Peces nadando en el arrecife y mar abierto (4 especies)
-    for (const fi of this.fishes) {
-      if (fi.caught) continue;
-      const fm = fi.species === 3 ? this.meshes.fishTuna : (fi.species === 2 ? this.meshes.fishCoral : (fi.species === 1 ? this.meshes.fishBlue : this.meshes.fish));
-      this.bindLitMesh(fm);
-      mat4SetTRS(this.modelMat, fi.x, fi.y, fi.z, 1, 1, 1, -fi.angle);
-      gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-      gl.drawArrays(gl.TRIANGLES, 0, fm.vertexCount);
-      this.trisDrawn += fm.triCount;
-    }
-    gl.uniformMatrix4fv(this.locLit.uModel, false, this.identityMat);
-
-    // Guía + etapas construidas del refugio (trasladable libremente con B)
-    const shDx = this.shelterPos[0] - CONFIG.shelterPos[0];
-    const shDz = this.shelterPos[1] - CONFIG.shelterPos[1];
-    const shDy = getTerrainHeight(this.shelterPos[0], this.shelterPos[1]) - getTerrainHeight(CONFIG.shelterPos[0], CONFIG.shelterPos[1]);
-    mat4SetTRS(this.modelMat, shDx, shDy, shDz, 1, 1, 1, 0);
-    gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-    if (!this.flags.shelterBuilt) {
-      this.bindLitMesh(this.meshes.shelterGhost);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.shelterGhost.vertexCount);
-      this.trisDrawn += this.meshes.shelterGhost.triCount;
-    }
-    for (let i = 0; i < this.shelterStage; i++) {
-      const m = this.meshes.shelterStages[i];
-      if (!m) continue;
-      this.bindLitMesh(m);
-      gl.drawArrays(gl.TRIANGLES, 0, m.vertexCount);
-      this.trisDrawn += m.triCount;
-    }
-    gl.uniformMatrix4fv(this.locLit.uModel, false, this.identityMat);
-
-    for (const p of this.pickups) {
-      if (p.collected) continue;
-      const mesh = this.meshes[p.type];
-      if (!mesh) continue;
-      const py = getTerrainHeight(p.x, p.z);
-      mat4SetTRS(this.modelMat, p.x, py, p.z, 1, 1, 1, p.rot);
-      gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-      this.bindLitMesh(mesh);
-      gl.drawArrays(gl.TRIANGLES, 0, mesh.vertexCount);
-      this.trisDrawn += mesh.triCount;
-    }
-
-    // Ahumador (sigue dinámicamente a la fogata), huerto básico y balizas de ruta
-    gl.uniformMatrix4fv(this.locLit.uModel, false, this.identityMat);
-    if (this.smokerBuilt) {
-      const smDx = this.campfirePos[0] - CONFIG.campfirePos[0];
-      const smDz = this.campfirePos[1] - CONFIG.campfirePos[1];
-      const smDy = getTerrainHeight(this.campfirePos[0] + 2.2, this.campfirePos[1]) - getTerrainHeight(CONFIG.smokerPos[0], CONFIG.smokerPos[1]);
-      mat4SetTRS(this.modelMat, smDx, smDy, smDz, 1, 1, 1, 0);
-      gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-      this.bindLitMesh(this.meshes.smoker);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.smoker.vertexCount);
-      this.trisDrawn += this.meshes.smoker.triCount;
-      gl.uniformMatrix4fv(this.locLit.uModel, false, this.identityMat);
-    }
-    if (this.windbreakBuilt) {
-      const wbDx = this.campfirePos[0] - CONFIG.campfirePos[0];
-      const wbDz = this.campfirePos[1] - CONFIG.campfirePos[1];
-      const wbDy = getTerrainHeight(this.campfirePos[0], this.campfirePos[1]) - getTerrainHeight(CONFIG.campfirePos[0], CONFIG.campfirePos[1]);
-      mat4SetTRS(this.modelMat, wbDx, wbDy, wbDz, 1, 1, 1, 0);
-      gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-      this.bindLitMesh(this.meshes.windbreak);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.windbreak.vertexCount);
-      this.trisDrawn += this.meshes.windbreak.triCount;
-      gl.uniformMatrix4fv(this.locLit.uModel, false, this.identityMat);
-    }
-    if (this.gardenStage >= 1) {
-      this.bindLitMesh(this.meshes.garden1);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.garden1.vertexCount);
-      this.trisDrawn += this.meshes.garden1.triCount;
-    }
-    if (this.gardenStage >= 2) {
-      this.bindLitMesh(this.meshes.garden2);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.garden2.vertexCount);
-      this.trisDrawn += this.meshes.garden2.triCount;
-    }
-    if (this.gardenStage >= 3) {
-      this.bindLitMesh(this.meshes.garden3);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.garden3.vertexCount);
-      this.trisDrawn += this.meshes.garden3.triCount;
-    }
-    if (this.cairns && this.cairns.length > 0) {
-      this.bindLitMesh(this.meshes.cairn);
-      for (const cn of this.cairns) {
-        const cy = getTerrainHeight(cn.x, cn.z);
-        mat4SetTRS(this.modelMat, cn.x, cy, cn.z, 1, 1, 1, 0);
-        gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.cairn.vertexCount);
-        this.trisDrawn += this.meshes.cairn.triCount;
-      }
-      gl.uniformMatrix4fv(this.locLit.uModel, false, this.identityMat);
-    }
-
-    // Cocos visibles en lo alto de las palmeras
-    this.bindLitMesh(this.meshes.coco);
-    for (const pm of this.palmTrees) {
-      for (let i = 0; i < pm.cocosLeft; i++) {
-        const ox = i === 0 ? 0.25 : -0.25;
-        const oz = i === 0 ? 0.18 : -0.18;
-        mat4SetTRS(this.modelMat, pm.topX + ox, pm.topY, pm.topZ + oz, 1, 1, 1, i * 1.4);
-        gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.coco.vertexCount);
-        this.trisDrawn += this.meshes.coco.triCount;
-      }
-    }
-
-    // Cangrejos en la orilla
-    this.bindLitMesh(this.meshes.crab);
-    for (const cr of this.crabs) {
-      if (cr.alive === false) continue;
-      const cy = getTerrainHeight(cr.x, cr.z);
-      const bob = Math.sin(this.simTime * 10 + cr.phase) * 0.02;
-      mat4SetTRS(this.modelMat, cr.x, cy + bob, cr.z, 1, 1, 1, cr.dir > 0 ? 0 : Math.PI);
-      gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.crab.vertexCount);
-      this.trisDrawn += this.meshes.crab.triCount;
-    }
-
-    // Jabalíes de la selva
-    this.bindLitMesh(this.meshes.boar);
-    for (const bo of (this.boars || [])) {
-      if (!bo.alive || Math.hypot(bo.x - camX, bo.z - camZ) > 120) continue;
-      const by = getTerrainHeight(bo.x, bo.z);
-      mat4SetTRS(this.modelMat, bo.x, by, bo.z, 1, 1, 1, bo.angle);
-      gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.boar.vertexCount);
-      this.trisDrawn += this.meshes.boar.triCount;
-    }
-
-    // Reset obligatorio de uModel tras jabalíes antes de dibujar el toldo solar
-    gl.uniformMatrix4fv(this.locLit.uModel, false, this.identityMat);
-
-    // Toldo abierto solar (4 etapas visuales, trasladado si se colocó en otro sitio)
-    const cnxD = this.canopyPos[0] - CONFIG.canopyPos[0];
-    const cnzD = this.canopyPos[1] - CONFIG.canopyPos[1];
-    const cnyD = getTerrainHeight(this.canopyPos[0], this.canopyPos[1]) - getTerrainHeight(CONFIG.canopyPos[0], CONFIG.canopyPos[1]);
-    mat4SetTRS(this.modelMat, cnxD, cnyD, cnzD, 1, 1, 1, 0);
-    gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-    if (!this.canopyBuilt) {
-      this.bindLitMesh(this.meshes.canopyGhost);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.canopyGhost.vertexCount);
-      this.trisDrawn += this.meshes.canopyGhost.triCount;
-    }
-    for (let i = 0; i < Math.min(this.canopyStage, this.meshes.canopyStages.length); i++) {
-      const m = this.meshes.canopyStages[i];
-      this.bindLitMesh(m);
-      gl.drawArrays(gl.TRIANGLES, 0, m.vertexCount);
-      this.trisDrawn += m.triCount;
-    }
-    gl.uniformMatrix4fv(this.locLit.uModel, false, this.identityMat);
-
-    // Serpientes tropicales nocturnas
-    if (this.nightFactor > 0.4) {
-      this.bindLitMesh(this.meshes.snake);
-      for (const sn of (this.snakes || [])) {
-        if (Math.hypot(sn.x - camX, sn.z - camZ) > 65) continue;
-        const sy = getTerrainHeight(sn.x, sn.z);
-        mat4SetTRS(this.modelMat, sn.x, sy, sn.z, 1, 1, 1, sn.angle);
-        gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.snake.vertexCount);
-        this.trisDrawn += this.meshes.snake.triCount;
-      }
-      gl.uniformMatrix4fv(this.locLit.uModel, false, this.identityMat);
-    }
-
-    // Tortugas de la playa
-    this.bindLitMesh(this.meshes.turtle);
-    for (const tu of (this.turtles || [])) {
-      if (!tu.alive || Math.hypot(tu.x - camX, tu.z - camZ) > 100) continue;
-      const ty = getTerrainHeight(tu.x, tu.z);
-      mat4SetTRS(this.modelMat, tu.x, ty, tu.z, 1, 1, 1, tu.dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
-      gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.turtle.vertexCount);
-      this.trisDrawn += this.meshes.turtle.triCount;
-    }
-
-    // Tiburón de arrecife patrullando junto a la batería hundida
-    if (this.shark && this.shark.respawnTimer <= 0 && this.meshes.shark && Math.hypot(this.shark.x - camX, this.shark.z - camZ) < 110) {
-      const shY = -0.35 + Math.sin(this.simTime * 2.2) * 0.08;
-      this.bindLitMesh(this.meshes.shark);
-      mat4SetTRS(this.modelMat, this.shark.x, shY, this.shark.z, 1, 1, 1, -this.shark.angle);
-      gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.shark.vertexCount);
-      this.trisDrawn += this.meshes.shark.triCount;
-    }
-
-    // Iguanas tropicales
-    this.bindLitMesh(this.meshes.iguana);
-    for (const ig of (this.iguanas || [])) {
-      if (!ig.alive || Math.hypot(ig.x - camX, ig.z - camZ) > 95) continue;
-      const iy = getTerrainHeight(ig.x, ig.z);
-      mat4SetTRS(this.modelMat, ig.x, iy, ig.z, 1, 1, 1, ig.angle);
-      gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.iguana.vertexCount);
-      this.trisDrawn += this.meshes.iguana.triCount;
-    }
-
-    // Monos tropicales (saltito animado)
-    this.bindLitMesh(this.meshes.monkey);
-    for (const mk of (this.monkeys || [])) {
-      if (Math.hypot(mk.x - camX, mk.z - camZ) > 105) continue;
-      const my = getTerrainHeight(mk.x, mk.z) + Math.abs(Math.sin(mk.hopPhase)) * 0.14;
-      mat4SetTRS(this.modelMat, mk.x, my, mk.z, 1, 1, 1, mk.angle);
-      gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.monkey.vertexCount);
-      this.trisDrawn += this.meshes.monkey.triCount;
-    }
-    gl.uniformMatrix4fv(this.locLit.uModel, false, this.identityMat);
-
-    // Hallazgos ocultos
-    this.bindLitMesh(this.meshes.secret);
-    for (const sec of this.secrets) {
-      if (sec.found) continue;
-      const sy = getTerrainHeight(sec.x, sec.z);
-      mat4SetTRS(this.modelMat, sec.x, sy, sec.z, 1, 1, 1, 0.3);
-      gl.uniformMatrix4fv(this.locLit.uModel, false, this.modelMat);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.secret.vertexCount);
-      this.trisDrawn += this.meshes.secret.triCount;
-    }
-
-    // 2. Sombras de contacto suaves (Normal / Alto / Ultra alto)
-    if (q.shadows > 0.01) {
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(false);
-      gl.useProgram(this.progShadow);
-      gl.uniformMatrix4fv(this.locShadow.uViewProj, false, this.viewProjMat);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.shadowTex);
-      gl.uniform1i(this.locShadow.uShadowTex, 0);
-      gl.uniform3f(this.locShadow.uColor, 0.06, 0.08, 0.06);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.meshes.shadowQuad.buffer);
-      if (this.locLit.aColor >= 0) gl.disableVertexAttribArray(this.locLit.aColor);
-      gl.enableVertexAttribArray(this.locShadow.aPos);
-      gl.vertexAttribPointer(this.locShadow.aPos, 3, gl.FLOAT, false, 20, 0);
-      gl.enableVertexAttribArray(this.locShadow.aUv);
-      gl.vertexAttribPointer(this.locShadow.aUv, 2, gl.FLOAT, false, 20, 12);
-      const dayShadow = clamp(1.0 - this.nightFactor * 0.72, 0.25, 1.0) * q.shadows;
-      const sunAngleRot = Math.atan2(-this.sunDir[0], -this.sunDir[2]);
-      const shadowStretch = q.ultraFX > 0.4 ? clamp(1.1 + (1.0 - this.sunDir[1]) * 1.4, 1.0, 2.3) : 1.0;
-      const offX = q.ultraFX > 0.4 ? -this.sunDir[0] * 0.85 : 0;
-      const offZ = q.ultraFX > 0.4 ? -this.sunDir[2] * 0.85 : 0;
-      for (const sh of this.shadowSpots) {
-        const sy = getTerrainHeight(sh.x, sh.z) + 0.04;
-        if (sy < 0.02) continue;
-        gl.uniform1f(this.locShadow.uAlpha, sh.a * dayShadow);
-        mat4SetTRS(this.modelMat, sh.x + offX, sy, sh.z + offZ, sh.r, 1, sh.r * shadowStretch, sunAngleRot);
-        gl.uniformMatrix4fv(this.locShadow.uModel, false, this.modelMat);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.shadowQuad.vertexCount);
-      }
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-      if (this.locShadow.aUv >= 0) gl.disableVertexAttribArray(this.locShadow.aUv);
-    }
-
-    // 2b. Siluetas humanas borrosas: acechador nocturno + 6 sobrevivientes (Oeste) + 5 figuras en asentamiento del Este
-    const [scxSil, sczSil] = CONFIG.survivorCampPos;
-    const [txSil, tzSil] = CONFIG.tribeTotemPos;
-    const drawCampSurvivors = Math.hypot(scxSil - camX, sczSil - camZ) < 95;
-    const drawTribeSilhouettes = Math.hypot(txSil - camX, tzSil - camZ) < 105;
-    if ((this.stalkers && this.stalkers.length > 0) || drawCampSurvivors || drawTribeSilhouettes) {
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthMask(false);
-      gl.useProgram(this.progShadow);
-      gl.uniformMatrix4fv(this.locShadow.uViewProj, false, this.viewProjMat);
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, this.silhouetteTex);
-      gl.uniform1i(this.locShadow.uShadowTex, 0);
-      gl.uniform3f(this.locShadow.uColor, 0.06, 0.08, 0.06);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.meshes.stalkerQuad.buffer);
-      if (this.locLit.aColor >= 0) gl.disableVertexAttribArray(this.locLit.aColor);
-      gl.enableVertexAttribArray(this.locShadow.aPos);
-      gl.vertexAttribPointer(this.locShadow.aPos, 3, gl.FLOAT, false, 20, 0);
-      gl.enableVertexAttribArray(this.locShadow.aUv);
-      gl.vertexAttribPointer(this.locShadow.aUv, 2, gl.FLOAT, false, 20, 12);
-      // 6 sobrevivientes vigilando desde el borde del monte y humo (se desvanecen al acercarte < 12.5 m)
-      if (drawCampSurvivors) {
-        const survivors = [
-          [-7.8, -5.2, 1.02],  // borde noroeste entre árboles
-          [7.6, -5.8, 0.96],   // borde noreste
-          [6.8, 4.4, 0.99],    // linde este del claro
-          [-6.6, 5.2, 1.04],   // linde oeste
-          [0.8, -9.8, 1.06],   // detrás del campamento en el humo
-          [-4.2, -9.2, 0.94]   // entre el humo y la tienda izq
-        ];
-        for (let i = 0; i < survivors.length; i++) {
-          const [ox, oz, sc] = survivors[i];
-          const sx = scxSil + ox;
-          const sz = sczSil + oz;
-          const dist = Math.hypot(sx - camX, sz - camZ);
-          if (dist < 6.5) continue;
-          const closeFade = clamp((dist - 6.5) / 6.0, 0, 1);
-          const sway = Math.sin(this.simTime * 0.9 + i * 1.7) * 0.03;
-          const stY = getTerrainHeight(sx, sz);
-          gl.uniform1f(this.locShadow.uAlpha, 0.72 * closeFade);
-          const faceYaw = Math.atan2(camX - sx, camZ - sz);
-          mat4SetTRS(this.modelMat, sx + sway, stY, sz, sc, sc, 1, faceYaw);
-          gl.uniformMatrix4fv(this.locShadow.uModel, false, this.modelMat);
-          gl.drawArrays(gl.TRIANGLES, 0, this.meshes.stalkerQuad.vertexCount);
-        }
-      }
-      // 6 figuras oscuras alrededor de la hoguera del Este (se esconden si te acercas < 13 m)
-      if (drawTribeSilhouettes) {
-        const tribeSpots = [
-          [-4.2, 1.8, 1.10],
-          [4.4, 1.6, 1.05],
-          [-3.2, 6.0, 1.00],
-          [3.6, 5.8, 1.12],
-          [-0.4, -3.2, 1.15],
-          [1.8, -1.8, 1.02]
-        ];
-        for (let i = 0; i < tribeSpots.length; i++) {
-          const [ox, oz, sc] = tribeSpots[i];
-          const sx = txSil + ox;
-          const sz = tzSil + oz;
-          const dist = Math.hypot(sx - camX, sz - camZ);
-          if (dist < 13.0) continue;
-          const fade = clamp((dist - 13.0) / 10.0, 0, 1);
-          const sway = Math.sin(this.simTime * 1.1 + i * 2.1) * 0.04;
-          const stY = getTerrainHeight(sx, sz);
-          gl.uniform1f(this.locShadow.uAlpha, 0.86 * fade);
-          const faceYaw = Math.atan2(camX - sx, camZ - sz);
-          mat4SetTRS(this.modelMat, sx + sway, stY, sz, sc, sc, 1, faceYaw);
-          gl.uniformMatrix4fv(this.locShadow.uModel, false, this.modelMat);
-          gl.drawArrays(gl.TRIANGLES, 0, this.meshes.stalkerQuad.vertexCount);
-        }
-      }
-      // Acechador(es) en la niebla nocturna
-      for (const st of (this.stalkers || [])) {
-        if (!st.active || st.alpha <= 0.02) continue;
-        const stY = getTerrainHeight(st.x, st.z);
-        const sc = st.scale || 1;
-        gl.uniform1f(this.locShadow.uAlpha, clamp(st.alpha, 0, 0.85));
-        const faceYaw = Math.atan2(camX - st.x, camZ - st.z);
-        mat4SetTRS(this.modelMat, st.x, stY, st.z, sc, sc, 1, faceYaw);
-        gl.uniformMatrix4fv(this.locShadow.uModel, false, this.modelMat);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.stalkerQuad.vertexCount);
-      }
-      gl.depthMask(true);
-      gl.disable(gl.BLEND);
-      if (this.locShadow.aUv >= 0) gl.disableVertexAttribArray(this.locShadow.aUv);
-    }
-
-    // 3. Agua translúcida sin tablero de ajedrez (Fresnel, espuma en orilla y reflejo solar)
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.depthMask(false);
-    gl.useProgram(this.progWater);
-    gl.uniformMatrix4fv(this.locWater.uViewProj, false, this.viewProjMat);
-    // Marea sutil (±0.32 m, 2 pleamares y 2 bajamares por día)
-    const tideY = Math.sin((this.minutes / 1440) * Math.PI * 4) * 0.32;
-    mat4SetTRS(this.modelMat, 0, tideY, 0, 1, 1, 1, 0);
-    gl.uniformMatrix4fv(this.locWater.uModel, false, this.modelMat);
-    gl.uniform1f(this.locWater.uTime, this.simTime);
-    gl.uniform3fv(this.locWater.uCamPos, this.camPosVec);
-    gl.uniform3fv(this.locWater.uSunDir, this.sunDir);
-    gl.uniform3fv(this.locWater.uSunColor, this.sunColor);
-    gl.uniform3fv(this.locWater.uHemiSky, this.hemiSky);
-    gl.uniform3fv(this.locWater.uHemiGround, this.hemiGround);
-    gl.uniform3fv(this.locWater.uFogColor, this.fogColor);
-    gl.uniform1f(this.locWater.uFogNear, CONFIG.fogNear);
-    gl.uniform1f(this.locWater.uFogFar, q.fogFar);
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.detailTex);
-    gl.uniform1i(this.locWater.uDetailTex, 0);
-    gl.uniform1f(this.locWater.uDetailStrength, q.detail);
-    gl.uniform1f(this.locWater.uUltraFX, q.ultraFX);
-
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.meshes.water.buffer);
-    if (this.locLit.aNormal >= 0) gl.disableVertexAttribArray(this.locLit.aNormal);
-    gl.enableVertexAttribArray(this.locWater.aPos);
-    gl.vertexAttribPointer(this.locWater.aPos, 3, gl.FLOAT, false, 36, 0);
-    gl.enableVertexAttribArray(this.locWater.aColor);
-    gl.vertexAttribPointer(this.locWater.aColor, 3, gl.FLOAT, false, 36, 24);
-    gl.drawArrays(gl.TRIANGLES, 0, this.meshes.water.vertexCount);
-    this.trisDrawn += this.meshes.water.triCount;
-    gl.depthMask(true);
-    gl.disable(gl.BLEND);
-
-    // 3. Nubes (solo bloques si skyFX es bajo; en Normal+ las nubes volumétricas están en el cielo), aves y partículas
-    gl.useProgram(this.progFlat);
-    gl.uniformMatrix4fv(this.locFlat.uViewProj, false, this.viewProjMat);
-    gl.uniform3fv(this.locFlat.uFogColor, this.fogColor);
-    gl.uniform1f(this.locFlat.uFogNear, CONFIG.fogNear);
-    gl.uniform1f(this.locFlat.uFogFar, 130);
-
-    if (q.skyFX < 0.35) {
-      const cloudTint = clamp(0.28 + this.hemiSky[0] * 1.05, 0.25, 1.0);
-      gl.uniform1f(this.locFlat.uTint, cloudTint);
-      this.bindFlatMesh(this.meshes.cloud);
-      for (const c of this.clouds) {
-        mat4SetTRS(this.modelMat, c.x, c.y, c.z, c.sx, c.sy, c.sz, 0);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.cloud.vertexCount);
-        this.trisDrawn += this.meshes.cloud.triCount;
-      }
-    }
-
-    // 24 aves en 4 bandadas repartidas por toda la gran isla (solo de día)
-    if (this.nightFactor < 0.68) {
-      gl.uniform1f(this.locFlat.uTint, 0.9);
-      this.bindFlatMesh(this.meshes.bird);
-      const flocks = [
-        [0, -14, 24, 18],
-        [-175, -155, 34, 24],
-        [185, -165, 36, 26],
-        [0, -125, 42, 22]
-      ];
-      for (let i = 0; i < 24; i++) {
-        const fl = flocks[i % 4];
-        const a = this.simTime * (0.22 + (i % 3) * 0.04) + i * 0.85;
-        const bx = fl[0] + Math.cos(a) * (fl[2] + (i % 4) * 3);
-        const bz = fl[1] + Math.sin(a) * (fl[3] + (i % 3) * 3);
-        const by = 14.0 + (i % 5) * 1.5 + Math.sin(this.simTime * 2.1 + i) * 0.35;
-        const flapY = 0.55 + Math.abs(Math.sin(this.simTime * 6.5 + i * 1.3)) * 1.35;
-        mat4SetTRS(this.modelMat, bx, by, bz, 1.15, flapY, 1.08, -a);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.bird.vertexCount);
-        this.trisDrawn += this.meshes.bird.triCount;
-      }
-    }
-
-    // Destello nocturno sutil sobre hallazgos ocultos
-    if (this.nightFactor > 0.25) {
-      gl.uniform1f(this.locFlat.uTint, 0.7 + Math.sin(this.simTime * 4.5) * 0.3);
-      this.bindFlatMesh(this.meshes.flame);
-      for (const sec of this.secrets) {
-        if (sec.found) continue;
-        const sy = getTerrainHeight(sec.x, sec.z) + 0.65 + Math.sin(this.simTime * 3.0) * 0.08;
-        mat4SetTRS(this.modelMat, sec.x, sy, sec.z, 0.16, 0.16, 0.16, this.simTime * 1.8);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.flame.vertexCount);
-        this.trisDrawn += this.meshes.flame.triCount;
-      }
-      // Antorcha lejana moviéndose entre los árboles de noche
-      if (this.distantTorch && this.distantTorch.active) {
-        const dtY = getTerrainHeight(this.distantTorch.x, this.distantTorch.z) + 1.55 + Math.sin(this.simTime * 5.2) * 0.08;
-        gl.uniform1f(this.locFlat.uTint, 0.72 + Math.sin(this.simTime * 11.0) * 0.25);
-        mat4SetTRS(this.modelMat, this.distantTorch.x, dtY, this.distantTorch.z, 0.24, 0.34, 0.24, this.simTime * 2.5);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.flame.vertexCount);
-        this.trisDrawn += this.meshes.flame.triCount;
-      }
-    }
-
-    // Destello guía de día y de noche sobre piezas de rescate aún no recogidas
-    {
-      const pulse = 0.78 + Math.sin(this.simTime * 5.0) * 0.22;
-      if (!this.flags.hasBattery && Math.hypot(CONFIG.batteryPos[0] - camX, CONFIG.batteryPos[1] - camZ) < 65) {
-        gl.uniform1f(this.locFlat.uTint, pulse);
-        this.bindFlatMesh(this.meshes.flame);
-        const by = getTerrainHeight(CONFIG.batteryPos[0], CONFIG.batteryPos[1]) + 0.92 + Math.sin(this.simTime * 3.4) * 0.1;
-        mat4SetTRS(this.modelMat, CONFIG.batteryPos[0], by, CONFIG.batteryPos[1], 0.22, 0.22, 0.22, this.simTime * 2.2);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.flame.vertexCount);
-        this.trisDrawn += this.meshes.flame.triCount;
-      }
-      if (!this.flags.hasAntenna && Math.hypot(CONFIG.antennaPos[0] - camX, CONFIG.antennaPos[1] - camZ) < 95) {
-        gl.uniform1f(this.locFlat.uTint, pulse);
-        this.bindFlatMesh(this.meshes.flame);
-        const ay = getTerrainHeight(CONFIG.antennaPos[0], CONFIG.antennaPos[1]) + 3.55 + Math.sin(this.simTime * 3.4) * 0.08;
-        mat4SetTRS(this.modelMat, CONFIG.antennaPos[0], ay, CONFIG.antennaPos[1], 0.24, 0.24, 0.24, this.simTime * 2.0);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.flame.vertexCount);
-        this.trisDrawn += this.meshes.flame.triCount;
-      }
-    }
-
-    // Indicadores discretos en mundo: ahumador (humo / listo), filtro (2 min), destilador solar (2 min) y huerto listo
-    if (this.smokerBuilt && Math.hypot(this.campfirePos[0] + 2.2 - camX, this.campfirePos[1] - camZ) < 65) {
-      const smxR = this.campfirePos[0] + 2.2;
-      const smzR = this.campfirePos[1];
-      const smyR = getTerrainHeight(smxR, smzR);
-      const smokerReady = Boolean(this.smokerItem) && this.smokerTimer <= 0;
-      const smokerBusy = Boolean(this.smokerItem) && this.smokerTimer > 0;
-      this.bindFlatMesh(this.meshes.smoke);
-      const count = smokerBusy ? 4 : 2;
-      for (let i = 0; i < count; i++) {
-        const ph = (this.simTime * (smokerBusy ? 0.42 : 0.22) + i / count) % 1;
-        gl.uniform1f(this.locFlat.uTint, clamp((smokerBusy ? 0.85 : 0.62) - ph * 0.35, 0.25, 0.86));
-        mat4SetTRS(this.modelMat, smxR + Math.sin(this.simTime + i) * 0.14, smyR + 1.55 + ph * 2.2, smzR, 0.2 + ph * 0.25, 0.2 + ph * 0.2, 0.2 + ph * 0.25, ph * 2.0);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.smoke.vertexCount);
-        this.trisDrawn += this.meshes.smoke.triCount;
-      }
-      if (smokerReady) {
-        gl.uniform1f(this.locFlat.uTint, 0.82 + Math.sin(this.simTime * 5.2) * 0.18);
-        this.bindFlatMesh(this.meshes.flame);
-        mat4SetTRS(this.modelMat, smxR, smyR + 1.95 + Math.sin(this.simTime * 3.0) * 0.08, smzR, 0.18, 0.18, 0.18, this.simTime * 2.2);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.flame.vertexCount);
-        this.trisDrawn += this.meshes.flame.triCount;
-      }
-    }
-    if (this.waterFilterBuilt && Math.hypot(CONFIG.waterFilterPos[0] - camX, CONFIG.waterFilterPos[1] - camZ) < 55) {
-      const [wfxR, wfzR] = CONFIG.waterFilterPos;
-      const wfyR = getTerrainHeight(wfxR, wfzR);
-      if ((this.waterFilterTimer || 0) > 0) {
-        const dp = (this.simTime * 0.9) % 1;
-        this.bindFlatMesh(this.meshes.smoke);
-        gl.uniform1f(this.locFlat.uTint, 0.72);
-        mat4SetTRS(this.modelMat, wfxR, wfyR + 0.92 - dp * 0.45, wfzR, 0.11, 0.15, 0.11, 0);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.smoke.vertexCount);
-        this.trisDrawn += this.meshes.smoke.triCount;
-      } else {
-        gl.uniform1f(this.locFlat.uTint, 0.78 + Math.sin(this.simTime * 4.5) * 0.22);
-        this.bindFlatMesh(this.meshes.flame);
-        mat4SetTRS(this.modelMat, wfxR, wfyR + 1.48 + Math.sin(this.simTime * 2.8) * 0.07, wfzR, 0.14, 0.14, 0.14, this.simTime * 2.0);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.flame.vertexCount);
-        this.trisDrawn += this.meshes.flame.triCount;
-      }
-    }
-    if (this.solarStillStage >= 3 && Math.hypot(CONFIG.solarStillPos[0] - camX, CONFIG.solarStillPos[1] - camZ) < 55) {
-      const [ssxR, sszR] = CONFIG.solarStillPos;
-      const ssyR = getTerrainHeight(ssxR, sszR);
-      if (this.solarStillTimer > 0 && this.nightFactor < 0.55 && this.weather !== "Tormenta") {
-        const sp = (this.simTime * 0.4) % 1;
-        this.bindFlatMesh(this.meshes.smoke);
-        gl.uniform1f(this.locFlat.uTint, 0.55 - sp * 0.35);
-        mat4SetTRS(this.modelMat, ssxR, ssyR + 0.35 + sp * 0.75, sszR, 0.16, 0.14, 0.16, sp * 1.6);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.smoke.vertexCount);
-        this.trisDrawn += this.meshes.smoke.triCount;
-      } else if (this.solarStillTimer <= 0) {
-        gl.uniform1f(this.locFlat.uTint, 0.8 + Math.sin(this.simTime * 4.8) * 0.2);
-        this.bindFlatMesh(this.meshes.flame);
-        mat4SetTRS(this.modelMat, ssxR, ssyR + 0.78 + Math.sin(this.simTime * 3.0) * 0.06, sszR, 0.16, 0.16, 0.16, this.simTime * 2.1);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.flame.vertexCount);
-        this.trisDrawn += this.meshes.flame.triCount;
-      }
-    }
-    if (this.gardenStage === 3 && Math.hypot(CONFIG.gardenPos[0] - camX, CONFIG.gardenPos[1] - camZ) < 55) {
-      const [gdxR, gdzR] = CONFIG.gardenPos;
-      gl.uniform1f(this.locFlat.uTint, 0.8 + Math.sin(this.simTime * 5.0) * 0.2);
-      this.bindFlatMesh(this.meshes.flame);
-      mat4SetTRS(this.modelMat, gdxR, getTerrainHeight(gdxR, gdzR) + 0.95 + Math.sin(this.simTime * 3.0) * 0.08, gdzR, 0.18, 0.18, 0.18, this.simTime * 2.0);
-      gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.flame.vertexCount);
-      this.trisDrawn += this.meshes.flame.triCount;
-    }
-
-    // Bengala luminosa ascendente al activar el rescate (3/3)
-    if (this.rescueFlare) {
-      const rf = this.rescueFlare;
-      const t = 1 - rf.life / rf.maxLife;
-      gl.uniform1f(this.locFlat.uTint, 1.0);
-      this.bindFlatMesh(this.meshes.flame);
-      const fs = 0.65 + (1 - t) * 0.45;
-      mat4SetTRS(this.modelMat, rf.x, rf.y, rf.z, fs, fs * 1.4, fs, this.simTime * 4.5);
-      gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.flame.vertexCount);
-      this.trisDrawn += this.meshes.flame.triCount;
-      this.bindFlatMesh(this.meshes.smoke);
-      gl.uniform1f(this.locFlat.uTint, clamp(0.8 - t * 0.4, 0.25, 0.8));
-      mat4SetTRS(this.modelMat, rf.x, Math.max(0.5, rf.y - 2.2), rf.z, 0.55 + t * 0.9, 0.9, 0.55 + t * 0.9, t * 2.0);
-      gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.smoke.vertexCount);
-      this.trisDrawn += this.meshes.smoke.triCount;
-    }
-
-    // Columna de humo guía del campamento oeste (visible a gran distancia sin gastar pool de partículas)
-    {
-      const [scx, scz] = CONFIG.survivorCampPos;
-      if (Math.hypot(scx - camX, scz - camZ) < 260) {
-        const scy = getTerrainHeight(scx, scz);
-        this.bindFlatMesh(this.meshes.smoke);
-        for (let i = 0; i < 9; i++) {
-          const phase = ((this.simTime * 0.14 + i / 9) % 1);
-          const sy = scy + 0.35 + phase * 26.0;
-          const sx = scx + Math.sin(this.simTime * 0.65 + i * 1.4) * (0.25 + phase * 1.8) + phase * 2.2;
-          const sz = scz + Math.cos(this.simTime * 0.55 + i * 1.1) * (0.2 + phase * 1.2);
-          const sc = 0.35 + phase * 1.9;
-          gl.uniform1f(this.locFlat.uTint, clamp(0.76 - phase * 0.36, 0.32, 0.78));
-          mat4SetTRS(this.modelMat, sx, sy, sz, sc, sc * 0.85, sc, phase * 2.6 + i);
-          gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-          gl.drawArrays(gl.TRIANGLES, 0, this.meshes.smoke.vertexCount);
-          this.trisDrawn += this.meshes.smoke.triCount;
-        }
-      }
-      // Llama cálida viva en la fogata del campamento oeste + LED parpadeante en radio VHF
-      if (Math.hypot(scx - camX, scz - camZ) < 85) {
-        const scy = getTerrainHeight(scx, scz);
-        gl.uniform1f(this.locFlat.uTint, 0.92 + Math.sin(this.simTime * 9.0) * 0.14);
-        this.bindFlatMesh(this.meshes.flame);
-        const flScale = 0.34 + Math.sin(this.simTime * 12.0) * 0.08;
-        mat4SetTRS(this.modelMat, scx, scy + 0.28, scz, flScale, flScale * 1.4, flScale, this.simTime * 3.1);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.flame.vertexCount);
-        this.trisDrawn += this.meshes.flame.triCount;
-        if (Math.hypot(scx - camX, scz - camZ) < 85 && (this.flags.rescueDone || (Math.hypot(scx - camX, scz - camZ) < 42 && Math.sin(this.simTime * 4.2) > 0.25))) {
-          gl.uniform1f(this.locFlat.uTint, this.flags.rescueDone ? (0.95 + Math.sin(this.simTime * 6.5) * 0.05) : 0.95);
-          const bs = this.flags.rescueDone ? 0.22 : 0.08;
-          const byOff = this.flags.rescueDone ? 2.08 : 0.72;
-          mat4SetTRS(this.modelMat, scx + (this.flags.rescueDone ? 1.66 : 1.42), scy + byOff, scz - (this.flags.rescueDone ? 1.24 : 1.05), bs, bs, bs, 0);
-          gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-          gl.drawArrays(gl.TRIANGLES, 0, this.meshes.flame.vertexCount);
-          this.trisDrawn += this.meshes.flame.triCount;
-        }
-      }
-      // Humo oscuro y hoguera central del asentamiento del Este (visible entre árboles)
-      const [trx, trz] = CONFIG.tribeTotemPos;
-      if (Math.hypot(trx - camX, trz - camZ) < 230) {
-        const tryY = getTerrainHeight(trx, trz + 3.2);
-        this.bindFlatMesh(this.meshes.smoke);
-        for (let i = 0; i < 8; i++) {
-          const phase = ((this.simTime * 0.12 + i / 8) % 1);
-          const sy = tryY + 0.45 + phase * 22.0;
-          const sx = trx + Math.sin(this.simTime * 0.6 + i * 1.3) * (0.3 + phase * 1.6);
-          const sz = trz + 3.2 + Math.cos(this.simTime * 0.5 + i * 1.1) * (0.25 + phase * 1.3);
-          const sc = 0.42 + phase * 2.1;
-          gl.uniform1f(this.locFlat.uTint, clamp(0.46 - phase * 0.24, 0.16, 0.48));
-          mat4SetTRS(this.modelMat, sx, sy, sz, sc, sc * 0.85, sc, phase * 2.2 + i);
-          gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-          gl.drawArrays(gl.TRIANGLES, 0, this.meshes.smoke.vertexCount);
-          this.trisDrawn += this.meshes.smoke.triCount;
-        }
-        if (Math.hypot(trx - camX, trz - camZ) < 110) {
-          gl.uniform1f(this.locFlat.uTint, 0.94 + Math.sin(this.simTime * 8.5) * 0.16);
-          this.bindFlatMesh(this.meshes.flame);
-          const tfSc = 0.55 + Math.sin(this.simTime * 10.5) * 0.12;
-          mat4SetTRS(this.modelMat, trx, tryY + 0.42, trz + 3.2, tfSc, tfSc * 1.55, tfSc, this.simTime * 2.8);
-          gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-          gl.drawArrays(gl.TRIANGLES, 0, this.meshes.flame.vertexCount);
-          this.trisDrawn += this.meshes.flame.triCount;
-          // Segundo brasero encendido en el lado oeste de la aldea
-          const brY2 = getTerrainHeight(trx - 5.2, trz + 3.8);
-          mat4SetTRS(this.modelMat, trx - 5.2, brY2 + 0.3, trz + 3.8, tfSc * 0.65, tfSc * 1.05, tfSc * 0.65, -this.simTime * 2.4);
-          gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-          gl.drawArrays(gl.TRIANGLES, 0, this.meshes.flame.vertexCount);
-          this.trisDrawn += this.meshes.flame.triCount;
-        }
-      }
-    }
-
-    // Partículas (fuego y humo)
-    for (const p of this.particles) {
-      if (!p.active) continue;
-      const mesh = p.kind === 1 ? this.meshes.flame : this.meshes.smoke;
-      const t = p.life / p.maxLife;
-      const sc = p.scale * (p.kind === 1 ? (1 - t * 0.7) : (0.7 + t * 1.6));
-      gl.uniform1f(this.locFlat.uTint, p.kind === 1 ? 1.0 : clamp(0.85 - t * 0.4, 0.3, 0.85));
-      mat4SetTRS(this.modelMat, p.x, p.y, p.z, sc, sc, sc, t * 2.2);
-      gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-      this.bindFlatMesh(mesh);
-      gl.drawArrays(gl.TRIANGLES, 0, mesh.vertexCount);
-      this.trisDrawn += mesh.triCount;
-    }
-
-    // Estrellas en el cielo nocturno centradas en la cámara (cubren todo el domo 360°)
-    if (this.nightFactor > 0.08 && this.weather === "Soleado") {
-      gl.useProgram(this.progStars);
-      mat4SetTRS(this.modelMat, camX, camY, camZ, 1, 1, 1, 0);
-      mat4Multiply(this.viewMat, this.viewProjMat, this.modelMat);
-      gl.uniformMatrix4fv(this.locStars.uViewProj, false, this.viewMat);
-      gl.uniform1f(this.locStars.uPointSize, q.starSize);
-      gl.uniform1f(this.locStars.uAlpha, this.nightFactor);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.meshes.stars.buffer);
-      if (this.locFlat.aColor >= 0) gl.disableVertexAttribArray(this.locFlat.aColor);
-      gl.enableVertexAttribArray(this.locStars.aPos);
-      gl.vertexAttribPointer(this.locStars.aPos, 3, gl.FLOAT, false, 12, 0);
-      gl.drawArrays(gl.POINTS, 0, this.meshes.stars.vertexCount);
-    }
-
-    // Luciérnagas nocturnas en la selva (gl.POINTS)
-    if (this.nightFactor > 0.3 && !isSubmerged) {
-      gl.useProgram(this.progStars);
-      gl.uniformMatrix4fv(this.locStars.uViewProj, false, this.viewProjMat);
-      gl.uniform1f(this.locStars.uPointSize, q.starSize * 1.4);
-      gl.uniform1f(this.locStars.uAlpha, (0.45 + Math.sin(this.simTime * 3.8) * 0.35) * this.nightFactor);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.meshes.fireflies.buffer);
-      gl.enableVertexAttribArray(this.locStars.aPos);
-      gl.vertexAttribPointer(this.locStars.aPos, 3, gl.FLOAT, false, 12, 0);
-      gl.drawArrays(gl.POINTS, 0, this.meshes.fireflies.vertexCount);
-    }
-
-    // Lluvia dinámica ligera (gl.LINES — se oculta bajo techo seco: cabaña, toldo o refugio)
-    if ((this.weather === "Lluvia" || this.weather === "Tormenta") && !this.shelteredNow) {
-      gl.useProgram(this.progStars);
-      const dropY = -((this.simTime * 16) % 10);
-      mat4SetTRS(this.modelMat, camX, camY - 2 + dropY, camZ, 1, 1, 1, 0);
-      mat4Multiply(this.viewMat, this.viewProjMat, this.modelMat);
-      gl.uniformMatrix4fv(this.locStars.uViewProj, false, this.viewMat);
-      gl.uniform1f(this.locStars.uPointSize, 1.0);
-      gl.uniform1f(this.locStars.uAlpha, this.weather === "Tormenta" ? 0.72 : 0.48);
-      gl.bindBuffer(gl.ARRAY_BUFFER, this.meshes.rain.buffer);
-      gl.enableVertexAttribArray(this.locStars.aPos);
-      gl.vertexAttribPointer(this.locStars.aPos, 3, gl.FLOAT, false, 12, 0);
-      gl.drawArrays(gl.LINES, 0, this.meshes.rain.vertexCount);
-    }
-
-    // Viewmodel en 1ª persona (OCULTO en reposo; aparece al despertar frotándose los ojos o con objeto/acción)
-    const wakeT = this.wakeAnimTimer > 0 ? (1 - this.wakeAnimTimer / this.wakeAnimDuration) : -1;
-    const isRubbingEyes = wakeT >= 0.14 && wakeT <= 0.62;
-    const showHand = isRubbingEyes || this.handActionMode === 2 || (!this.handHidden && (this.torchLit || (this.inventory.fishingRod || 0) > 0 || (this.inventory.spear || 0) > 0 || this.handActionTimer > 0 || (this.holdingAction && this.isHoldTarget())));
-    if (this.state === STATES.PLAYING && showHand) {
-      gl.clear(gl.DEPTH_BUFFER_BIT);
-      gl.useProgram(this.progFlat);
-      gl.uniformMatrix4fv(this.locFlat.uViewProj, false, this.projMat);
-      gl.uniform3fv(this.locFlat.uFogColor, this.fogColor);
-      gl.uniform1f(this.locFlat.uFogNear, 50);
-      gl.uniform1f(this.locFlat.uFogFar, 100);
-
-      if (isRubbingEyes) {
-        // Dos manos subiendo y frotándose suavemente los ojos al despertar en la arena
-        const rp = (wakeT - 0.14) / 0.48;
-        const lift = Math.sin(rp * Math.PI);
-        const wipe = Math.sin(rp * Math.PI * 5.0) * 0.075 * lift;
-        gl.uniform1f(this.locFlat.uTint, 0.90);
-        // Mano derecha
-        mat4SetTRS(this.modelMat, 0.24 - 0.12 * lift + wipe, -0.38 + 0.34 * lift, -0.44, 1, 1, 1, 0.35 * lift);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        this.bindFlatMesh(this.meshes.hand);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.hand.vertexCount);
-        // Mano izquierda
-        mat4SetTRS(this.modelMat, -0.24 + 0.12 * lift - wipe, -0.38 + 0.34 * lift, -0.44, 1, 1, 1, -0.35 * lift);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        this.bindFlatMesh(this.meshes.hand);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.hand.vertexCount);
-      } else {
-
-      const bobX = Math.cos(this.walkBobPhase) * 0.015;
-      const bobY = Math.sin(this.walkBobPhase * 2) * 0.018;
-      // Animación de agarre/recolección/fricción de la mano derecha
-      let actX = 0, actY = 0, actZ = 0, actRot = 0;
-      if (this.holdingAction && this.isHoldTarget()) {
-        actX = Math.sin(this.simTime * 26) * 0.06;
-        actY = -0.05 + Math.cos(this.simTime * 26) * 0.03;
-        actZ = -0.14;
-        actRot = Math.sin(this.simTime * 26) * 0.18;
-      } else if (this.handActionTimer > 0 && this.handActionMode === 2) {
-        const chew = Math.sin(this.simTime * 28);
-        actX = -0.22;
-        actY = 0.22 + chew * 0.045;
-        actZ = 0.08;
-        actRot = 0.22 + chew * 0.06;
-      } else if (this.handActionTimer > 0) {
-        const p = Math.sin((this.handActionTimer / 0.28) * Math.PI);
-        actX = -0.08 * p;
-        actY = 0.06 * p;
-        actZ = -0.2 * p;
-        actRot = 0.32 * p;
-      }
-      gl.uniform1f(this.locFlat.uTint, 0.92);
-      mat4SetTRS(this.modelMat, 0.36 + bobX + actX, -0.34 + bobY + actY, -0.58 + actZ, 1, 1, 1, 0.14 + actRot);
-      gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-      this.bindFlatMesh(this.meshes.hand);
-      gl.drawArrays(gl.TRIANGLES, 0, this.meshes.hand.vertexCount);
-
-      if (this.handActionMode === 2 && this.handActionTimer > 0) {
-        // Solo la mano llevándose comida a la boca (sin superponer lanza/caña/antorcha)
-      } else if (this.torchLit) {
-        gl.uniform1f(this.locFlat.uTint, 0.9);
-        mat4SetTRS(this.modelMat, 0.33 + bobX + actX, -0.14 + bobY + actY, -0.74 + actZ, 1, 1, 1, 0.06 + actRot * 0.6);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        this.bindFlatMesh(this.meshes.torchStick);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.torchStick.vertexCount);
-
-        const flScale = 0.85 + Math.sin(this.simTime * 18) * 0.2;
-        gl.uniform1f(this.locFlat.uTint, 1.0);
-        mat4SetTRS(this.modelMat, 0.33 + bobX + actX, 0.12 + bobY + actY, -0.74 + actZ, flScale, flScale, flScale, this.simTime * 3);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        this.bindFlatMesh(this.meshes.torchTip);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.torchTip.vertexCount);
-      } else if ((this.inventory.fishingRod || 0) > 0 && (this.inWater || this.player.z > 0.5 || (this.inventory.spear || 0) <= 0)) {
-        const castSwing = this.fishingAnim > 0 ? Math.sin(this.fishingAnim * Math.PI * 2.2) * 0.24 : 0;
-        const waitDip = this.fishingState === "waiting" ? -0.06 + Math.sin(this.simTime * 2.1) * 0.015 : 0;
-        const biteShake = this.fishingState === "bite" ? Math.sin(this.simTime * 28) * 0.06 : 0;
-        const rodTilt = 0.08 + actRot * 0.8 + castSwing + (this.fishingState === "waiting" ? 0.14 : 0) + biteShake;
-        gl.uniform1f(this.locFlat.uTint, 0.94);
-        mat4SetTRS(this.modelMat, 0.34 + bobX + actX, -0.24 + bobY + actY + waitDip + biteShake * 0.4, -1.02 + actZ - (this.fishingState === "waiting" ? 0.06 : 0), 1, 1, 1, rodTilt);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        this.bindFlatMesh(this.meshes.rodStick);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.rodStick.vertexCount);
-        mat4SetTRS(this.modelMat, 0.31 + bobX + actX, -0.29 + bobY + actY + waitDip, -0.74 + actZ, 1, 1, 1, rodTilt);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        this.bindFlatMesh(this.meshes.rodReel);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.rodReel.vertexCount);
-        const lineLenScale = this.fishingState === "waiting" ? 1.55 : (this.fishingState === "bite" ? 1.75 : 1.0);
-        mat4SetTRS(this.modelMat, 0.4 + bobX + actX, -0.45 + bobY + actY + waitDip + biteShake * 0.5, -1.68 + actZ - (this.fishingState === "waiting" ? 0.18 : 0), 1, lineLenScale, 1, biteShake * 0.5);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        this.bindFlatMesh(this.meshes.rodLine);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.rodLine.vertexCount);
-      } else if ((this.inventory.spear || 0) > 0) {
-        gl.uniform1f(this.locFlat.uTint, 0.95);
-        mat4SetTRS(this.modelMat, 0.32 + bobX + actX, -0.22 + bobY + actY, -0.96 + actZ, 1, 1, 1, 0.05 + actRot);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        this.bindFlatMesh(this.meshes.spearShaft);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.spearShaft.vertexCount);
-        mat4SetTRS(this.modelMat, 0.32 + bobX + actX, -0.22 + bobY + actY, -1.56 + actZ, 1, 1, 1, 0.05 + actRot);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        this.bindFlatMesh(this.meshes.spearLash);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.spearLash.vertexCount);
-        mat4SetTRS(this.modelMat, 0.32 + bobX + actX, -0.22 + bobY + actY, -1.62 + actZ, 1, 1, 1, 0.05 + actRot);
-        gl.uniformMatrix4fv(this.locFlat.uModel, false, this.modelMat);
-        this.bindFlatMesh(this.meshes.spearTip);
-        gl.drawArrays(gl.TRIANGLES, 0, this.meshes.spearTip.vertexCount);
-      }
-      }
-    }
+    renderWorldView(this);
   }
 
   loop(ts) {

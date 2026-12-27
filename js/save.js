@@ -1,4 +1,6 @@
-import { CONFIG } from "./config.js";
+import { CONFIG, CHEST_ALLOWED_ITEMS } from "./config.js";
+
+const CHEST_ALLOWED_SET = new Set(CHEST_ALLOWED_ITEMS);
 
 function numOk(v, min, max) {
   return typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
@@ -64,6 +66,12 @@ export function validateSaveObject(d) {
     if (val !== undefined && !numOk(val, 0, 99)) return null;
   }
   if (d.flags !== undefined && (!d.flags || typeof d.flags !== "object" || Array.isArray(d.flags))) return null;
+  if (d.chestInv !== undefined) {
+    if (!d.chestInv || typeof d.chestInv !== "object" || Array.isArray(d.chestInv)) return null;
+    for (const [key, val] of Object.entries(d.chestInv)) {
+      if (!CHEST_ALLOWED_SET.has(key) || !numOk(val, 0, 99)) return null;
+    }
+  }
   if (!numOk(d.day, 1, 9999) || !numOk(d.minutes, 0, 1439.99)) return null;
   return d;
 }
@@ -125,6 +133,12 @@ export function buildSavePayload(game) {
     waterFilterTimer: Number((game.waterFilterTimer || 0).toFixed(1)),
     solarStillStage: Math.max(0, Math.floor(game.solarStillStage || 0)),
     solarStillTimer: Number((game.solarStillTimer || 0).toFixed(1)),
+    rainCatcherStage: Math.max(0, Math.floor(game.rainCatcherStage || 0)),
+    rainCatcherFill: Number((game.rainCatcherFill || 0).toFixed(1)),
+    fishTrapStage: Math.max(0, Math.floor(game.fishTrapStage || 0)),
+    fishTrapTimer: Number((game.fishTrapTimer || 0).toFixed(1)),
+    chestStage: Math.max(0, Math.floor(game.chestStage || 0)),
+    chestInv: game.chestInv ? { ...game.chestInv } : {},
     smokerTimer: Number((game.smokerTimer || 0).toFixed(1)),
     smokerItem: game.smokerItem || "",
     rodDur: Math.max(0, Math.floor(game.rodDur ?? 10)),

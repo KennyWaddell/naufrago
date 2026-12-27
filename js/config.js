@@ -2,7 +2,7 @@
 // ============================================================================
 export const CONFIG = {
   version: "v0.9.0-beta",
-  cacheName: "naufrago-mvp-v0.9.0-beta.23",
+  cacheName: "naufrago-mvp-v0.9.0-beta.26",
   prologueEnabled: false,
   storageKey: (() => {
     try { return new URLSearchParams(window.location.search).get("debug") === "1" ? "naufrago_mvp_debug_v1" : "naufrago_mvp_save_v1"; }
@@ -75,6 +75,9 @@ export const CONFIG = {
   cabinPos: [-13.0, -14.5],
   waterFilterPos: [10.4, -6.5],
   solarStillPos: [6.8, -1.8],
+  rainCatcherPos: [4.2, -7.8],
+  fishTrapPos: [-4.2, 8.2],
+  cavePos: [-26.0, -56.0],
   canopyPos: [6.4, -10.5],
   survivorCampPos: [-175.0, -165.0],
   tribeTotemPos: [195.0, -210.0],
@@ -103,8 +106,15 @@ export const STATES = {
   GUIDE: "GUIDE",
   MAP: "MAP",
   JOURNAL: "JOURNAL",
+  CHEST: "CHEST",
   GAMEOVER: "GAMEOVER"
 };
+
+export const CHEST_ALLOWED_ITEMS = Object.freeze([
+  "wood", "leaf", "stone", "charcoal", "fiber", "rope",
+  "coco", "aloe", "bandage", "smokedFish", "smokedMeat",
+  "saltedFish", "seaSalt", "boiledWater", "wildBerry"
+]);
 
 export const ITEM_META = {
   coco: { id: "coco", name: "Coco", usable: true },
@@ -137,7 +147,8 @@ export const ITEM_META = {
   canteen: { id: "canteen", name: "Cantimplora", usable: true },
   seaWater: { id: "seaWater", name: "Agua de mar", usable: true },
   seaSalt: { id: "seaSalt", name: "Sal marina", usable: true },
-  saltedFish: { id: "saltedFish", name: "Pez salado", usable: true }
+  saltedFish: { id: "saltedFish", name: "Pez salado", usable: true },
+  raft: { id: "raft", name: "Balsa improvisada", usable: false }
 };
 
 export function createItemIconSvg(id) {
@@ -261,6 +272,11 @@ export function createItemIconSvg(id) {
     add("polygon", { points: "22,16 29,11 29,21", fill: "#8ca8b5" });
     add("circle", { cx: 12, cy: 14, r: 1.2, fill: "#f5f8fa" });
     add("circle", { cx: 16, cy: 18, r: 1.2, fill: "#f5f8fa" });
+  } else if (id === "raft") {
+    add("rect", { x: 4, y: 12, width: 24, height: 4, rx: 1.5, fill: "#7a4f28", stroke: "#3e2712", "stroke-width": 1.2 });
+    add("rect", { x: 4, y: 17, width: 24, height: 4, rx: 1.5, fill: "#8c5c30", stroke: "#3e2712", "stroke-width": 1.2 });
+    add("line", { x1: 9, y1: 11, x2: 9, y2: 22, stroke: "#d4c29a", "stroke-width": 2 });
+    add("line", { x1: 23, y1: 11, x2: 23, y2: 22, stroke: "#d4c29a", "stroke-width": 2 });
   }
   return svg;
 }
@@ -481,6 +497,72 @@ export const JOURNAL_ENTRIES = [
     tab: "manual",
     title: "Sal marina y salazón",
     text: "Nunca bebas agua de mar directamente: deshidrata más rápido. En cambio, puedes evaporarla al fuego para obtener sal marina y conservar pescado sin ahumador. Eso sí, el pescado salado da un poco de sed."
+  },
+  {
+    id: "manual_colector",
+    tab: "manual",
+    title: "Colector de lluvia y rocío",
+    text: "Un embudo de hojas anchas sujeto sobre postes recoge agua de lluvia de forma pasiva (y un poco durante niebla densa). Así ahorras leña y esfuerzo cuando cambia el clima."
+  },
+  {
+    id: "manual_trampa",
+    tab: "manual",
+    title: "Trampa de cesta en la orilla",
+    text: "Tejida con madera, fibra y cuerda en agua poco profunda, atrapa peces pequeños por sí sola cada ~3 minutos. Ideal para asegurar comida mientras construyes o exploras."
+  },
+  {
+    id: "manual_cofre",
+    tab: "manual",
+    title: "Almacenaje seco en cofre",
+    text: "Guardar tus excedentes de madera, piedra, cuerda, agua hervida y comida curada dentro de un cofre junto a la cabaña mantiene tu reserva protegida y organizada."
+  },
+  {
+    id: "manual_cueva",
+    tab: "manual",
+    title: "Refugio natural en cueva",
+    text: "Una grieta o abrigo de roca en ladera ofrece techo seco inmediato contra lluvia y calor extremo sin gastar madera. Ventílala siempre si haces fuego y revisa posibles derrumbes o fauna."
+  },
+  {
+    id: "manual_balsa",
+    tab: "manual",
+    title: "Flotación y balsa improvisada",
+    text: "Amarrar troncos con cuerda reduce esfuerzo y pérdida de calor corporal al cruzar el arrecife, además de mantenerte fuera del agua en superficie. Al bucear vuelves a exponerte al frío y la fauna marina."
+  },
+  {
+    id: "cave_note",
+    tab: "pistas",
+    title: "Abrigo de piedra (ladera norte)",
+    text: "Marcas de carbón fresco y una nota plastificada: «Si lees esto, el refugio de roca aguanta las tormentas del norte. Guarda tu leña al fondo»."
+  },
+  {
+    id: "crew_bag_west",
+    tab: "pistas",
+    title: "Mochila de cubierta (bosque oeste)",
+    text: "Etiqueta de lona del M/V Christine con el número de camarote 04. Dentro quedaba agua hervida, fibra y una venda limpia. Las huellas siguen hacia el humo del oeste."
+  },
+  {
+    id: "crew_bag_east",
+    tab: "pistas",
+    title: "Mochila del ingeniero (selva este)",
+    text: "Una libreta manchada de sal: «Cogimos la caja de herramientas rumbo al humo del este. Pensamos que era el equipo de rescate… no se acerquen de noche»."
+  },
+  {
+    id: "crew_bag_ridge",
+    tab: "pistas",
+    title: "Mochila de señalización (ladera noreste)",
+    text: "Un mapa rápido a lápiz con la cima marcada: «La antena está arriba en la cresta. Sube de día, con calor y agua, o el viento te tira la temperatura»."
+  },
+  {
+    id: "camp_note_west",
+    tab: "pistas",
+    title: "Diario de guardia (campamento oeste)",
+    text: "«Día 5: nos movimos tierra adentro buscando agua dulce. Dejamos la radio VHF aquí, pero faltan transmisor, batería y antena. Nadie de los que fueron al este regresó»."
+  },
+  {
+    id: "camp_note_east",
+    tab: "pistas",
+    title: "Placa grabada (asentamiento este)",
+    text: "Una chapa metálica corroída de otro barco, anterior al M/V Christine. Años sin rescate cambiaron a los que quedaron aquí; vigila las sombras y no te quedes sin fuego."
   }
 ];
 

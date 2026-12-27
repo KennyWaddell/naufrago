@@ -60,7 +60,11 @@ export function buildWorldDataView(game) {
     { id: "fb7", type: "fiber", x: -32.2, z: -20.4, rot: 0.9, collected: false },
     { id: "fb8", type: "fiber", x: 27.6, z: -15.8, rot: 1.6, collected: false },
     { id: "fb9", type: "fiber", x: -14.8, z: -31.2, rot: 2.3, collected: false },
-    { id: "fb10", type: "fiber", x: 14.2, z: -32.5, rot: 0.4, collected: false }
+    { id: "fb10", type: "fiber", x: 14.2, z: -32.5, rot: 0.4, collected: false },
+    { id: "cv_ch1", type: "charcoal", x: CONFIG.cavePos[0] - 1.3, z: CONFIG.cavePos[1] - 0.6, rot: 0.3, collected: false },
+    { id: "cv_ch2", type: "charcoal", x: CONFIG.cavePos[0] + 1.2, z: CONFIG.cavePos[1] - 0.9, rot: 1.4, collected: false },
+    { id: "cv_st1", type: "stone", x: CONFIG.cavePos[0] - 1.8, z: CONFIG.cavePos[1] + 1.0, rot: 0.8, collected: false },
+    { id: "cv_st2", type: "stone", x: CONFIG.cavePos[0] + 1.9, z: CONFIG.cavePos[1] + 0.8, rot: 2.1, collected: false }
   ];
 
   // +120 recursos repartidos por bioma en toda la gran isla (680×320 m)
@@ -153,7 +157,13 @@ export function buildWorldDataView(game) {
     { id: "bottle", x: 0.8, z: -62.5, found: false, label: "Leer botella en la cima de la montaña" },
     { id: "wreck", x: CONFIG.wreckCratePos[0], z: CONFIG.wreckCratePos[1], found: false, label: "Saquear restos del barco en el arrecife" },
     { id: "survivors", x: CONFIG.survivorCampPos[0], z: CONFIG.survivorCampPos[1], found: false, label: "Examinar campamento abandonado" },
-    { id: "tribe", x: CONFIG.tribeTotemPos[0], z: CONFIG.tribeTotemPos[1], found: false, label: "Examinar tótem extraño" }
+    { id: "tribe", x: CONFIG.tribeTotemPos[0], z: CONFIG.tribeTotemPos[1], found: false, label: "Examinar tótem extraño" },
+    { id: "cave_note", x: CONFIG.cavePos[0], z: CONFIG.cavePos[1] - 0.4, found: false, label: "Inspeccionar refugio de piedra" },
+    { id: "crew_bag_west", x: -88.0, z: -34.0, found: false, label: "Registrar mochila del M/V Christine (oeste)" },
+    { id: "crew_bag_east", x: 112.0, z: -82.0, found: false, label: "Registrar mochila del ingeniero (este)" },
+    { id: "crew_bag_ridge", x: 38.0, z: -52.0, found: false, label: "Registrar mochila de señalización (ladera)" },
+    { id: "camp_note_west", x: CONFIG.survivorCampPos[0] - 2.6, z: CONFIG.survivorCampPos[1] + 1.8, found: false, label: "Leer diario de guardia (campamento oeste)" },
+    { id: "camp_note_east", x: CONFIG.tribeTotemPos[0] - 3.6, z: CONFIG.tribeTotemPos[1] + 2.4, found: false, label: "Leer placa grabada (asentamiento este)" }
   ];
 
   game.fishes = [];

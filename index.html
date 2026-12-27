@@ -174,6 +174,9 @@
         <button id="adm-b-canopy" type="button" class="hud-btn">Toldo</button>
         <button id="adm-b-filter" type="button" class="hud-btn">Filtro</button>
         <button id="adm-b-still" type="button" class="hud-btn">Destilador</button>
+        <button id="adm-b-rain" type="button" class="hud-btn">Colector</button>
+        <button id="adm-b-trap" type="button" class="hud-btn">Trampa</button>
+        <button id="adm-b-chest" type="button" class="hud-btn">Cofre</button>
         <button id="adm-b-smoker" type="button" class="hud-btn">Ahumador</button>
         <button id="adm-b-wind" type="button" class="hud-btn">Paravientos</button>
         <button id="adm-b-garden" type="button" class="hud-btn">Huerto</button>
@@ -222,6 +225,10 @@
         </div>
       </div>
       <div id="look-zone" class="look-zone" aria-label="Zona para girar la cámara"></div>
+      <div id="touch-swim-controls" class="touch-swim-controls hidden">
+        <button id="btn-touch-surface" type="button" class="touch-swim-btn" aria-label="Subir en el agua">Subir</button>
+        <button id="btn-touch-dive" type="button" class="touch-swim-btn" aria-label="Bucear / bajar en el agua">Bajar</button>
+      </div>
       <button id="btn-touch-action" type="button" class="touch-action-btn hidden">E</button>
     </div>
   </div>
@@ -264,6 +271,19 @@
       </div>
       <canvas id="map-canvas" width="360" height="270" class="map-canvas"></canvas>
       <p class="map-legend">Blanco: tú y rumbo · Rojo: fogata · Verde: refugio/cabaña · Amarillo: barco y hallazgos · Azul: arroyo</p>
+    </div>
+  </section>
+
+  <!-- Modal Cofre de Madera -->
+  <section id="chest-modal" class="overlay overlay-blur hidden" role="dialog" aria-modal="true" aria-labelledby="chest-heading">
+    <div class="journal-card">
+      <div class="journal-head">
+        <h2 id="chest-heading">Cofre de madera</h2>
+        <button id="btn-chest-close" type="button" class="hud-btn">Cerrar</button>
+      </div>
+      <div class="inv-scroll">
+        <div id="chest-list" class="chest-list"></div>
+      </div>
     </div>
   </section>
 
@@ -377,7 +397,7 @@
     <div class="prologue-box micro-intro-box">
       <span class="ship-tag">M/V CHRISTINE · 03:18 · ÚLTIMA SEÑAL MAYDAY</span>
       <p id="micro-intro-text" class="micro-intro-text"></p>
-      <p class="micro-intro-skip">Pulsa clic, Espacio o Enter para omitir</p>
+      <p class="micro-intro-skip">Toca para saltar · Clic, Espacio o Enter</p>
     </div>
   </section>
 

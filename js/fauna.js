@@ -23,13 +23,14 @@ export function updateFaunaAI(game, dt) {
       const pdz = game.player.z - sh.z;
       const pDist = Math.hypot(pdx, pdz);
 
+      const onRaft = (game.inventory?.raft || 0) > 0 && !game.underwater;
       if (sh.fleeTimer > 0) {
         // Huye herido en dirección opuesta al jugador
         const awayAng = Math.atan2(-pdx, -pdz);
         sh.x = clamp(sh.x + Math.sin(awayAng) * 5.2 * dt, cxS - 26, cxS + 26);
         sh.z = clamp(sh.z + Math.cos(awayAng) * 5.2 * dt, Math.max(11, czS - 18), czS + 28);
         sh.angle = -awayAng;
-      } else if (game.inWater && pDist < 18 && pDist > 0.01) {
+      } else if (game.inWater && !onRaft && pDist < 18 && pDist > 0.01) {
         // Detecta al jugador en el agua y se orienta hacia él
         const chaseAng = Math.atan2(pdx, pdz);
         sh.x = clamp(sh.x + Math.sin(chaseAng) * 3.1 * dt, cxS - 24, cxS + 24);
@@ -106,7 +107,7 @@ export function updateFaunaAI(game, dt) {
           game.audio.playTwigSnap(pan);
         }
       }
-      bo.angle = Math.atan2(-dx, -dz);
+      bo.angle = Math.atan2(dx, dz);
       if (bo.alertTimer > 0) {
         bo.alertTimer = Math.max(0, bo.alertTimer - dt);
       } else {

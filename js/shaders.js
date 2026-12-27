@@ -323,22 +323,27 @@ void main() {
   float ndl = max(dot(n, uSunDir), 0.0);
   vec3 light = mix(uHemiGround, uHemiSky, 0.78) + uSunColor * (0.25 + ndl * 0.55);
 
-  vec3 shallowCol = vec3(0.16, 0.62, 0.66);
-  vec3 deepCol = vec3(0.03, 0.24, 0.38);
-  vec3 base = mix(shallowCol, deepCol, smoothstep(0.08, 0.88, vShore));
+  vec3 shallowCol = vec3(0.14, 0.68, 0.71);
+  vec3 deepCol = vec3(0.02, 0.21, 0.36);
+  vec3 base = mix(shallowCol, deepCol, smoothstep(0.06, 0.9, vShore));
 
-  // Espuma orgánica en la orilla + crestas de ola
+  // Doble banda de espuma orgánica en la orilla + dispersión turquesa + crestas de ola
   float shoreWave = sin(vWorldPos.x * 0.55 + uTime * 1.9 + rA * 4.0) * 0.5 + 0.5;
-  float foamLine = (1.0 - smoothstep(0.02, 0.18, vShore)) * (0.45 + shoreWave * 0.45);
-  float crestFoam = smoothstep(0.075, 0.145, vWave) * 0.18;
-  vec3 col = (base + vec3(foamLine * 0.58 + crestFoam)) * light;
+  float foamEdge = (1.0 - smoothstep(0.01, 0.14, vShore)) * (0.55 + shoreWave * 0.45);
+  float surfBand = smoothstep(0.08, 0.13, vShore + sin(vWorldPos.x * 0.35 - uTime * 1.45) * 0.04) *
+                   (1.0 - smoothstep(0.13, 0.24, vShore + sin(vWorldPos.x * 0.35 - uTime * 1.45) * 0.04)) *
+                   (0.32 + shoreWave * 0.32);
+  float caustic = max(0.0, sin(vWorldPos.x * 1.4 + uTime * 1.7 + rB * 6.0) * cos(vWorldPos.z * 1.3 - uTime * 1.3)) *
+                  (1.0 - smoothstep(0.0, 0.52, vShore)) * 0.12;
+  float crestFoam = smoothstep(0.068, 0.14, vWave) * 0.24;
+  vec3 col = (base + vec3(caustic * 0.7, caustic * 1.0, caustic * 1.05) + vec3(foamEdge * 0.64 + surfBand * 0.5 + crestFoam)) * light;
 
   // Fresnel + reflejo solar especular nítido
-  float fresnel = pow(max(1.0 - max(dot(n, viewDir), 0.0), 0.0001), 3.4);
-  col = mix(col, uHemiSky * 1.08, fresnel * mix(0.28, 0.58, uUltraFX));
+  float fresnel = pow(max(1.0 - max(dot(n, viewDir), 0.0), 0.0001), 3.2);
+  col = mix(col, uHemiSky * 1.12, fresnel * mix(0.32, 0.62, uUltraFX));
   vec3 h = normalize(uSunDir + viewDir);
-  float spec = pow(max(dot(n, h), 0.0001), 64.0) * 1.65 + pow(max(dot(n, h), 0.0001), 16.0) * 0.16;
-  col += uSunColor * spec * mix(0.45, 1.35, uUltraFX);
+  float spec = pow(max(dot(n, h), 0.0001), 72.0) * 1.8 + pow(max(dot(n, h), 0.0001), 18.0) * 0.18;
+  col += uSunColor * spec * mix(0.5, 1.4, uUltraFX);
 
   col = mix(col, uFogColor, vFog);
   float alpha = clamp(0.46 + smoothstep(0.0, 0.38, vShore) * 0.52, 0.46, 0.98);
