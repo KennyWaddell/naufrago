@@ -429,7 +429,7 @@ export function renderWorldView(game) {
     if (cr.alive === false || !inView(cr.x, cr.z, 90, 4.0)) continue;
     const cy = getTerrainHeight(cr.x, cr.z);
     const bob = Math.sin(game.simTime * 10 + cr.phase) * 0.02;
-    mat4SetTRS(game.modelMat, cr.x, cy + bob, cr.z, 1, 1, 1, cr.dir > 0 ? 0 : Math.PI);
+    mat4SetTRS(game.modelMat, cr.x, cy + bob, cr.z, 1, 1, 1, cr.angle ?? (cr.dir > 0 ? 0 : Math.PI));
     gl.uniformMatrix4fv(game.locLit.uModel, false, game.modelMat);
     gl.drawArrays(gl.TRIANGLES, 0, game.meshes.crab.vertexCount);
     game.trisDrawn += game.meshes.crab.triCount;
@@ -487,7 +487,7 @@ export function renderWorldView(game) {
   for (const tu of (game.turtles || [])) {
     if (!tu.alive || !inView(tu.x, tu.z, 100, 5.0)) continue;
     const ty = getTerrainHeight(tu.x, tu.z);
-    mat4SetTRS(game.modelMat, tu.x, ty, tu.z, 1, 1, 1, tu.dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
+    mat4SetTRS(game.modelMat, tu.x, ty, tu.z, 1, 1, 1, tu.angle ?? (tu.dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5));
     gl.uniformMatrix4fv(game.locLit.uModel, false, game.modelMat);
     gl.drawArrays(gl.TRIANGLES, 0, game.meshes.turtle.vertexCount);
     game.trisDrawn += game.meshes.turtle.triCount;
@@ -803,6 +803,21 @@ export function renderWorldView(game) {
       gl.drawArrays(gl.TRIANGLES, 0, game.meshes.flame.vertexCount);
       game.trisDrawn += game.meshes.flame.triCount;
     }
+    const extraRescue = [
+      [!game.flags.hasFuse, CONFIG.fusePos, 1.05],
+      [!game.flags.hasCoil, CONFIG.coilPos, 0.85],
+      [!game.flags.hasMic, CONFIG.micPos, 1.0]
+    ];
+    for (const [show, pos, hOff] of extraRescue) {
+      if (!show || !pos || Math.hypot(pos[0] - camX, pos[1] - camZ) >= 75) continue;
+      gl.uniform1f(game.locFlat.uTint, pulse);
+      game.bindFlatMesh(game.meshes.flame);
+      const py = getTerrainHeight(pos[0], pos[1]) + hOff + Math.sin(game.simTime * 3.4) * 0.08;
+      mat4SetTRS(game.modelMat, pos[0], py, pos[1], 0.2, 0.2, 0.2, game.simTime * 2.1);
+      gl.uniformMatrix4fv(game.locFlat.uModel, false, game.modelMat);
+      gl.drawArrays(gl.TRIANGLES, 0, game.meshes.flame.vertexCount);
+      game.trisDrawn += game.meshes.flame.triCount;
+    }
   }
 
   // Indicadores discretos en mundo: ahumador (humo / listo), filtro (2 min), destilador solar (2 min) y huerto listo
@@ -992,13 +1007,13 @@ export function renderWorldView(game) {
     }
   }
 
-  // Partículas (fuego y humo)
+  // Partículas (fuego, humo y migas al comer)
   for (const p of game.particles) {
     if (!p.active) continue;
-    const mesh = p.kind === 1 ? game.meshes.flame : game.meshes.smoke;
+    const mesh = p.kind === 1 ? game.meshes.flame : (p.kind === 2 ? game.meshes.eatCrumb : game.meshes.smoke);
     const t = p.life / p.maxLife;
-    const sc = p.scale * (p.kind === 1 ? (1 - t * 0.7) : (0.7 + t * 1.6));
-    gl.uniform1f(game.locFlat.uTint, p.kind === 1 ? 1.0 : clamp(0.85 - t * 0.4, 0.3, 0.85));
+    const sc = p.scale * (p.kind === 1 ? (1 - t * 0.7) : (p.kind === 2 ? (1 - t * 0.4) : (0.7 + t * 1.6)));
+    gl.uniform1f(game.locFlat.uTint, p.kind === 1 ? 1.0 : (p.kind === 2 ? 0.92 : clamp(0.85 - t * 0.4, 0.3, 0.85)));
     mat4SetTRS(game.modelMat, p.x, p.y, p.z, sc, sc, sc, t * 2.2);
     gl.uniformMatrix4fv(game.locFlat.uModel, false, game.modelMat);
     game.bindFlatMesh(mesh);
@@ -1033,8 +1048,8 @@ export function renderWorldView(game) {
     gl.drawArrays(gl.POINTS, 0, game.meshes.fireflies.vertexCount);
   }
 
-  // Lluvia dinámica ligera (gl.LINES — se oculta bajo techo seco: cabaña, toldo o refugio)
-  if ((game.weather === "Lluvia" || game.weather === "Tormenta") && !game.shelteredNow) {
+  // Lluvia dinámica ligera (gl.LINES — bajo techo seco se dibuja solo fuera del perímetro)
+  if (game.weather === "Lluvia" || game.weather === "Tormenta") {
     gl.useProgram(game.progStars);
     const dropY = -((game.simTime * 16) % 10);
     mat4SetTRS(game.modelMat, camX, camY - 2 + dropY, camZ, 1, 1, 1, 0);
@@ -1042,10 +1057,11 @@ export function renderWorldView(game) {
     gl.uniformMatrix4fv(game.locStars.uViewProj, false, game.viewMat);
     gl.uniform1f(game.locStars.uPointSize, 1.0);
     gl.uniform1f(game.locStars.uAlpha, game.weather === "Tormenta" ? 0.72 : 0.48);
-    gl.bindBuffer(gl.ARRAY_BUFFER, game.meshes.rain.buffer);
+    const rainMesh = (game.shelteredNow && game.meshes.rainOuter) ? game.meshes.rainOuter : game.meshes.rain;
+    gl.bindBuffer(gl.ARRAY_BUFFER, rainMesh.buffer);
     gl.enableVertexAttribArray(game.locStars.aPos);
     gl.vertexAttribPointer(game.locStars.aPos, 3, gl.FLOAT, false, 12, 0);
-    gl.drawArrays(gl.LINES, 0, game.meshes.rain.vertexCount);
+    gl.drawArrays(gl.LINES, 0, rainMesh.vertexCount);
   }
 
   // Viewmodel en 1ª persona (OCULTO en reposo; aparece al despertar frotándose los ojos o con objeto/acción)

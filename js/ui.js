@@ -196,7 +196,7 @@ export function renderGuideView(game) {
       title: "Construcción (pulsa B o 'Colocar aquí')",
       items: [
         { icon: "torch", title: "Fogata (4 etapas)", desc: "Yesca + 2 troncos + mantener E 1.5 s para encender.", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Hoja", have: l, need: 1 }], ready: w >= 2 && l >= 1, canAction: game.campfireStage < 4, owned: game.campfireStage >= 4, craftLabel: "Colocar aquí", craft: () => { game.toggleGuide(false); game.placeStructureHere("campfire"); } },
-        { icon: "wood", title: "Refugio lean-to (6 etapas)", desc: "Primer hogar básico para descansar y guardar (pulsa B).", costs: [{ n: "Madera", have: w, need: 3 }, { n: "Hoja", have: l, need: 3 }], ready: w >= 3 && l >= 3, canAction: !game.flags.shelterBuilt, owned: game.flags.shelterBuilt, craftLabel: "Colocar aquí", craft: () => { game.toggleGuide(false); game.placeStructureHere("shelter"); } },
+        { icon: "wood", title: "Choza de ramas (6 etapas)", desc: "Primer hogar básico para descansar y guardar (pulsa B dos veces).", costs: [{ n: "Madera", have: w, need: 3 }, { n: "Hoja", have: l, need: 3 }], ready: w >= 3 && l >= 3, canAction: !game.flags.shelterBuilt, owned: game.flags.shelterBuilt, craftLabel: "Colocar aquí", craft: () => { game.toggleGuide(false); game.placeStructureHere("shelter"); } },
         { icon: "leaf", title: "Toldo solar (4 etapas)", desc: "Techo abierto contra Calor extremo (sin paredes).", costs: [{ n: "Madera", have: w, need: 4 }, { n: "Hoja", have: l, need: 4 }], ready: w >= 4 && l >= 4, canAction: !game.canopyBuilt, owned: game.canopyBuilt, craftLabel: "Colocar aquí", craft: () => { game.toggleGuide(false); game.placeStructureHere("canopy"); } },
         { icon: "stone", title: "Filtro de agua (arroyo)", desc: "Agua limpia (+68 Sed, +8 Salud, 2 min por toma). Se activa al reunir todo.", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Piedra", have: st, need: 2 }, { n: "Carbón", have: ch, need: 1 }], ready: w >= 2 && st >= 2 && ch >= 1, owned: game.waterFilterBuilt },
         { icon: "rawWater", title: "Destilador solar (playa)", desc: "3 etapas en arena soleada. Destila agua pura solo de día sin tormenta (2 min).", costs: [{ n: "Piedra", have: st, need: 2 }, { n: "Madera", have: w, need: 1 }, { n: "Hoja", have: l, need: 3 }], ready: st >= 2 && w >= 1 && l >= 3, owned: (game.solarStillStage || 0) >= 3 },
@@ -205,8 +205,8 @@ export function renderGuideView(game) {
         { icon: "wood", title: "Cofre de madera (2 etapas)", desc: "Junto a la cabaña. Guarda reservas de materiales y comida conservada.", costs: [{ n: "Madera", have: w, need: 4 }, { n: "Cuerda", have: r, need: 1 }], ready: w >= 4 && r >= 1, owned: (game.chestStage || 0) >= 2 },
         { icon: "smokedFish", title: "Ahumador (junto a fogata)", desc: "Requiere fogata encendida. Conserva carne y pescado crudos (2 min reales).", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Cuerda", have: r, need: 1 }], ready: w >= 2 && r >= 1, owned: game.smokerBuilt },
         { icon: "wood", title: "Paravientos (junto a fogata)", desc: "Protege la fogata del Viento fuerte (-60% consumo) y de la lluvia.", costs: [{ n: "Madera", have: w, need: 3 }, { n: "Cuerda", have: r, need: 1 }], ready: w >= 3 && r >= 1, owned: game.windbreakBuilt },
-        { icon: "wildBerry", title: "Huerto básico (arroyo)", desc: "Planta, riega (o lluvia) y cosecha +3 Bayas +1 Aloe.", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Fibra", have: game.inventory.fiber || 0, need: 2 }], ready: w >= 2 && (game.inventory.fiber || 0) >= 2, owned: game.gardenStage > 0 },
-        { icon: "wood", title: "Cabaña grande (8 etapas)", desc: game.flags.shelterBuilt ? "Paredes, puerta, techo y cama. Luego: ventanas (pared izq., 2 etapas) y fogón rústico (esquina der., 3 etapas)." : "Requiere construir primero el refugio lean-to.", costs: [{ n: "Madera", have: w, need: 20 }, { n: "Hoja", have: l, need: 16 }], ready: game.flags.shelterBuilt && w >= 20 && l >= 16, canAction: !game.cabinBuilt && game.flags.shelterBuilt, owned: game.cabinBuilt, craftLabel: "Colocar aquí", craft: () => { game.toggleGuide(false); game.placeStructureHere("cabin"); } }
+        { icon: "wildBerry", title: "Huerto básico (arroyo)", desc: "1. Arriate (2M+2F) → 2. Sembrar (2 Bayas+1 Aloe) → 3. Regar → cosecha.", costs: [{ n: "Madera", have: w, need: 2 }, { n: "Fibra", have: game.inventory.fiber || 0, need: 2 }], ready: w >= 2 && (game.inventory.fiber || 0) >= 2, owned: game.gardenStage > 0 },
+        { icon: "wood", title: "Cabaña grande (8 etapas)", desc: game.flags.shelterBuilt ? "Paredes, puerta, techo y cama. Luego: ventanas (pared izq., 2 etapas) y fogón rústico (esquina der., 3 etapas)." : "Requiere construir primero la choza de ramas.", costs: [{ n: "Madera", have: w, need: 20 }, { n: "Hoja", have: l, need: 16 }], ready: game.flags.shelterBuilt && w >= 20 && l >= 16, canAction: !game.cabinBuilt && game.flags.shelterBuilt, owned: game.cabinBuilt, craftLabel: "Colocar aquí", craft: () => { game.toggleGuide(false); game.placeStructureHere("cabin"); } }
       ]
     }
   ];
@@ -333,7 +333,7 @@ export function renderMapView(game) {
 
 export function renderInventoryView(game) {
   game.dom.inventoryGrid.textContent = "";
-  const list = ["coco", "wood", "leaf", "fiber", "rope", "stone", "charcoal", "aloe", "bandage", "rawWater", "boiledWater", "canteen", "seaWater", "seaSalt", "wildBerry", "toxicBerry", "fish", "cookedFish", "smokedFish", "saltedFish", "crab", "cookedCrab", "meat", "cookedMeat", "smokedMeat", "palmHat", "raft", "torch", "spear", "axe", "fishingRod", "map"];
+  const list = ["coco", "cocoBowl", "wood", "leaf", "fiber", "rope", "stone", "charcoal", "aloe", "bandage", "rawWater", "boiledWater", "canteen", "seaWater", "seaSalt", "wildBerry", "toxicBerry", "fish", "cookedFish", "smokedFish", "saltedFish", "crab", "cookedCrab", "meat", "cookedMeat", "smokedMeat", "palmHat", "raft", "torch", "spear", "axe", "fishingRod", "map"];
 
   const addBtn = (card, label, onClick) => {
     const b = document.createElement("button");
@@ -364,7 +364,16 @@ export function renderInventoryView(game) {
     card.appendChild(count);
 
     if (id === "coco" && qty > 0) {
-      addBtn(card, "Consumir", () => { game.useHotbarSlot(0); game.renderInventory(); });
+      addBtn(card, "Comer", () => { game.useHotbarSlot(0); game.renderInventory(); });
+      if ((game.inventory.stone || 0) >= 1) {
+        addBtn(card, "Partir (+Cuenco)", () => { game.consumeCoconut(true); game.renderInventory(); });
+      }
+    } else if (id === "cocoBowl") {
+      addBtn(card, qty > 0 ? "Llenar en arroyo (E)" : "Parte Coco + Piedra", () => {
+        game.showToast(qty > 0
+          ? "Acércate al arroyo o manantial de agua dulce y pulsa E para recoger +1 Agua cruda."
+          : "Consigue 1 Coco y 1 Piedra, y elige 'Partir (+Cuenco)' en Coco.");
+      });
     } else if (id === "torch") {
       const tPct = Math.round(game.torchFuel ?? 100);
       addBtn(card, game.torchLit ? `Apagar (${tPct}%)` : `Encender (${tPct}%)`, () => { game.toggleInventory(false); game.toggleTorch(); });
@@ -395,21 +404,27 @@ export function renderInventoryView(game) {
           game.showToast("Venda: necesitas 2 Fibra y 1 Aloe.");
         }
       });
-    } else if (id === "rawWater" && qty > 0) {
-      addBtn(card, "Beber (riesgo)", () => {
-        game.inventory.rawWater--;
-        game.stats.thirst = clamp(game.stats.thirst + 42, 0, 100);
-        game.audio.playPickup(true);
-        if (Math.random() < 0.35 && game.stomachSickTimer <= 0) {
-          game.stomachSickTimer = 24;
-          game.damageFlash = 0.45;
-          game.showToast("Agua sin hervir: malestar estomacal. Hiérvela en la fogata.");
-        } else {
-          game.showToast("Bebiste agua cruda (+42 Sed). Mejor hervirla.");
-        }
-        game.renderInventory();
-        game.scheduleSave();
-      });
+    } else if (id === "rawWater") {
+      if (qty > 0) {
+        addBtn(card, "Beber (riesgo)", () => {
+          game.inventory.rawWater--;
+          game.stats.thirst = clamp(game.stats.thirst + 42, 0, 100);
+          game.audio.playPickup(true);
+          if (Math.random() < 0.35 && game.stomachSickTimer <= 0) {
+            game.stomachSickTimer = 24;
+            game.damageFlash = 0.45;
+            game.showToast("Agua sin hervir: malestar estomacal. Hiérvela en la fogata.");
+          } else {
+            game.showToast("Bebiste agua cruda (+42 Sed). Mejor hervirla.");
+          }
+          game.renderInventory();
+          game.scheduleSave();
+        });
+      } else {
+        addBtn(card, "Cómo obtener", () => {
+          game.showToast("Parte 1 Coco con 1 Piedra para obtener un Coco hueco y recógela en el arroyo.");
+        });
+      }
     } else if (id === "boiledWater" && qty > 0) {
       addBtn(card, "Beber (+76 Sed)", () => {
         game.inventory.boiledWater--;

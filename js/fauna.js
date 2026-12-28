@@ -25,16 +25,16 @@ export function updateFaunaAI(game, dt) {
 
       const onRaft = (game.inventory?.raft || 0) > 0 && !game.underwater;
       if (sh.fleeTimer > 0) {
-        // Huye herido en dirección opuesta al jugador
+        // Huye herido en dirección opuesta al jugador (siempre lejos de la orilla)
         const awayAng = Math.atan2(-pdx, -pdz);
         sh.x = clamp(sh.x + Math.sin(awayAng) * 5.2 * dt, cxS - 26, cxS + 26);
-        sh.z = clamp(sh.z + Math.cos(awayAng) * 5.2 * dt, Math.max(11, czS - 18), czS + 28);
+        sh.z = clamp(sh.z + Math.cos(awayAng) * 5.2 * dt, Math.max(25, czS - 22), czS + 28);
         sh.angle = -awayAng;
       } else if (game.inWater && !onRaft && pDist < 18 && pDist > 0.01) {
-        // Detecta al jugador en el agua y se orienta hacia él
+        // Detecta al jugador en el agua profunda y se orienta hacia él
         const chaseAng = Math.atan2(pdx, pdz);
         sh.x = clamp(sh.x + Math.sin(chaseAng) * 3.1 * dt, cxS - 24, cxS + 24);
-        sh.z = clamp(sh.z + Math.cos(chaseAng) * 3.1 * dt, Math.max(11, czS - 16), czS + 26);
+        sh.z = clamp(sh.z + Math.cos(chaseAng) * 3.1 * dt, Math.max(25, czS - 22), czS + 26);
         sh.angle = -chaseAng;
         if (!game.adminGod && sh.biteCd <= 0 && pDist < 3.6) {
           sh.biteCd = 2.8;
@@ -45,18 +45,23 @@ export function updateFaunaAI(game, dt) {
           game.showToast("¡Un tiburón de arrecife te mordió! Usa la lanza o sal del agua.");
         }
       } else {
-        // Patrulla suave circular cerca de la batería
-        sh.angle += dt * 0.48;
-        sh.x = cxS + Math.cos(sh.angle) * 8.5;
-        sh.z = czS + Math.sin(sh.angle) * 7.5;
+        // Patrulla suave circular alrededor del arrecife profundo
+        sh.angle += dt * 0.45;
+        sh.x = cxS + Math.cos(sh.angle) * 9.0;
+        sh.z = czS + Math.sin(sh.angle) * 8.0;
       }
     }
   }
 
-  // 2. Cangrejos en la orilla (caminan de lado, huyen y pellizcan si los acorralas)
+  // 2. Cangrejos en la orilla (deambulan en 2D por la arena y orilla; huyen y pellizcan si te acercas)
   for (const cr of game.crabs) {
     if (cr.alive === false) continue;
     if (cr.pinchCd > 0) cr.pinchCd -= dt;
+    if (cr.wanderTimer === undefined) {
+      cr.wanderTimer = 1.2 + (cr.phase || 0);
+      cr.angle = cr.dir > 0 ? 0 : Math.PI;
+      cr.baseZ = cr.baseZ ?? cr.z;
+    }
     const dx = cr.x - game.player.x;
     const dz = cr.z - game.player.z;
     const dist = Math.hypot(dx, dz);
@@ -68,13 +73,32 @@ export function updateFaunaAI(game, dt) {
       game.showToast("¡Un cangrejo te pellizcó! (-3 Salud)");
     }
     if (dist < 4.5 && dist > 0.01) {
+      cr.angle = Math.atan2(dx, dz);
       cr.dir = dx >= 0 ? 1 : -1;
-      cr.x = clamp(cr.x + cr.dir * cr.speed * 2.1 * dt, -46, 46);
+      cr.x = clamp(cr.x + (dx / dist) * cr.speed * 2.1 * dt, -52, 52);
+      cr.z = clamp(cr.z + (dz / dist) * cr.speed * 1.4 * dt, 3.8, 8.2);
     } else {
-      if (Math.abs(cr.x - cr.baseX) > 4.2) {
-        cr.dir = cr.x > cr.baseX ? -1 : 1;
+      cr.wanderTimer -= dt;
+      if (cr.wanderTimer <= 0) {
+        if (cr.pauseTimer > 0) {
+          cr.pauseTimer = 0;
+          cr.wanderTimer = 2.0 + Math.random() * 2.5;
+          cr.angle = Math.random() * Math.PI * 2;
+        } else {
+          cr.pauseTimer = 0.8 + Math.random() * 1.4;
+          cr.wanderTimer = cr.pauseTimer;
+        }
       }
-      cr.x = clamp(cr.x + cr.dir * cr.speed * 0.55 * dt, -46, 46);
+      if ((cr.pauseTimer || 0) <= 0) {
+        const vx = Math.sin(cr.angle) * cr.speed * 0.72;
+        const vz = Math.cos(cr.angle) * cr.speed * 0.58;
+        cr.dir = vx >= 0 ? 1 : -1;
+        cr.x = clamp(cr.x + vx * dt, cr.baseX - 8.5, cr.baseX + 8.5);
+        cr.z = clamp(cr.z + vz * dt, 4.0, 8.0);
+        if (Math.abs(cr.x - cr.baseX) > 8.2 || cr.z <= 4.1 || cr.z >= 7.9) {
+          cr.angle += Math.PI * 0.85;
+        }
+      }
     }
   }
 
@@ -88,10 +112,10 @@ export function updateFaunaAI(game, dt) {
     const dist = Math.hypot(dx, dz);
 
     if (bo.hp <= 1 && dist < 18 && dist > 0.01) {
-      // Huye herido en dirección opuesta
+      // Huye herido en dirección opuesta (nunca invade la playa z > -24)
       bo.angle = Math.atan2(-dx, -dz);
       bo.x = clamp(bo.x + Math.sin(bo.angle) * bo.speed * 1.15 * dt, bo.baseX - 32, bo.baseX + 32);
-      bo.z = clamp(bo.z + Math.cos(bo.angle) * bo.speed * 1.15 * dt, bo.baseZ - 32, bo.baseZ + 32);
+      bo.z = clamp(bo.z + Math.cos(bo.angle) * bo.speed * 1.15 * dt, bo.baseZ - 32, Math.min(-24, bo.baseZ + 32));
     } else if (playing && !game.adminGod && dist < 1.8 && bo.hitCd <= 0) {
       bo.hitCd = 2.1;
       game.stats.health = clamp(game.stats.health - 8, 0, 100);
@@ -112,22 +136,46 @@ export function updateFaunaAI(game, dt) {
         bo.alertTimer = Math.max(0, bo.alertTimer - dt);
       } else {
         bo.x = clamp(bo.x + Math.sin(bo.angle) * bo.speed * 0.98 * dt, bo.baseX - 28, bo.baseX + 28);
-        bo.z = clamp(bo.z + Math.cos(bo.angle) * bo.speed * 0.98 * dt, bo.baseZ - 28, bo.baseZ + 28);
+        bo.z = clamp(bo.z + Math.cos(bo.angle) * bo.speed * 0.98 * dt, bo.baseZ - 28, Math.min(-24, bo.baseZ + 28));
       }
     } else {
       bo.alerted = false;
       bo.alertTimer = 0;
       bo.angle += Math.sin(game.simTime * 0.4 + bo.baseX) * 0.45 * dt;
       bo.x = clamp(bo.x + Math.sin(bo.angle) * bo.speed * 0.45 * dt, bo.baseX - 18, bo.baseX + 18);
-      bo.z = clamp(bo.z + Math.cos(bo.angle) * bo.speed * 0.45 * dt, bo.baseZ - 18, bo.baseZ + 18);
+      bo.z = clamp(bo.z + Math.cos(bo.angle) * bo.speed * 0.45 * dt, bo.baseZ - 18, Math.min(-24, bo.baseZ + 18));
     }
   }
 
-  // 4. Tortugas de la playa (caminan lento)
+  // 4. Tortugas de la playa (paseo costero 2D entre arena y espuma con pausas)
   for (const tu of (game.turtles || [])) {
     if (!tu.alive) continue;
-    if (Math.abs(tu.x - tu.baseX) > 12) tu.dir = tu.x > tu.baseX ? -1 : 1;
-    tu.x = clamp(tu.x + tu.dir * tu.speed * dt, -280, 280);
+    if (tu.wanderTimer === undefined) {
+      tu.wanderTimer = 2.0 + Math.abs(tu.baseX % 3);
+      tu.angle = tu.dir > 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
+      tu.pauseTimer = 0;
+    }
+    tu.wanderTimer -= dt;
+    if (tu.wanderTimer <= 0) {
+      if (tu.pauseTimer > 0) {
+        tu.pauseTimer = 0;
+        tu.wanderTimer = 3.2 + Math.random() * 4.0;
+        tu.angle = (Math.random() - 0.5) * Math.PI * 2;
+      } else {
+        tu.pauseTimer = 1.6 + Math.random() * 2.4;
+        tu.wanderTimer = tu.pauseTimer;
+      }
+    }
+    if ((tu.pauseTimer || 0) <= 0) {
+      const vx = Math.sin(tu.angle) * tu.speed;
+      const vz = Math.cos(tu.angle) * tu.speed * 0.72;
+      tu.x = clamp(tu.x + vx * dt, tu.baseX - 14, tu.baseX + 14);
+      tu.z = clamp(tu.z + vz * dt, 1.5, 7.6);
+      if (Math.abs(tu.x - tu.baseX) > 13.5 || tu.z <= 1.6 || tu.z >= 7.5) {
+        tu.angle += Math.PI * 0.8;
+      }
+      tu.dir = vx >= 0 ? 1 : -1;
+    }
   }
 
   // 5. Iguanas tropicales (toman el sol y escapan rápido si te acercas)

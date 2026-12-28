@@ -2,7 +2,7 @@
 // ============================================================================
 export const CONFIG = {
   version: "v0.9.0-beta",
-  cacheName: "naufrago-mvp-v0.9.0-beta.26",
+  cacheName: "naufrago-mvp-v0.9.0-beta.27",
   prologueEnabled: false,
   storageKey: (() => {
     try { return new URLSearchParams(window.location.search).get("debug") === "1" ? "naufrago_mvp_debug_v1" : "naufrago_mvp_save_v1"; }
@@ -70,21 +70,24 @@ export const CONFIG = {
   },
   campfirePos: [2.2, -3.5],
   smokerPos: [4.4, -3.5],
-  gardenPos: [10.6, -12.0],
-  shelterPos: [-3.4, -5.8],
-  cabinPos: [-13.0, -14.5],
-  waterFilterPos: [10.4, -6.5],
-  solarStillPos: [6.8, -1.8],
-  rainCatcherPos: [4.2, -7.8],
-  fishTrapPos: [-4.2, 8.2],
+  gardenPos: [20.4, -14.2],
+  shelterPos: [-4.2, -5.6],
+  cabinPos: [-15.5, -15.5],
+  waterFilterPos: [17.2, -7.8],
+  solarStillPos: [10.2, 1.2],
+  rainCatcherPos: [-8.2, -10.4],
+  fishTrapPos: [-9.0, 8.8],
   cavePos: [-26.0, -56.0],
-  canopyPos: [6.4, -10.5],
+  canopyPos: [5.4, -13.5],
   survivorCampPos: [-175.0, -165.0],
   tribeTotemPos: [195.0, -210.0],
   wreckPos: [-64.0, 134.0],
   wreckCratePos: [8.4, 29.0],
-  batteryPos: [5.8, 31.4],
+  batteryPos: [8.0, 50.0],
   antennaPos: [-1.6, -64.2],
+  fusePos: [-118.0, 6.0],
+  coilPos: [-26.0, -57.2],
+  micPos: [138.0, -38.0],
   streamCenterX: 13.5,
   particlePoolSize: 48,
   saveDebounceMs: 2500,
@@ -118,6 +121,7 @@ export const CHEST_ALLOWED_ITEMS = Object.freeze([
 
 export const ITEM_META = {
   coco: { id: "coco", name: "Coco", usable: true },
+  cocoBowl: { id: "cocoBowl", name: "Coco hueco", usable: true },
   wood: { id: "wood", name: "Madera", usable: false },
   leaf: { id: "leaf", name: "Hoja", usable: false },
   torch: { id: "torch", name: "Antorcha", usable: true },
@@ -165,6 +169,10 @@ export function createItemIconSvg(id) {
     add("circle", { cx: 16, cy: 17, r: 9, fill: "#7a4e2b", stroke: "#4f3119", "stroke-width": 2 });
     add("circle", { cx: 13, cy: 13, r: 1.5, fill: "#331e0e" });
     add("circle", { cx: 18, cy: 13, r: 1.5, fill: "#331e0e" });
+  } else if (id === "cocoBowl") {
+    add("path", { d: "M6 16 A10 10 0 0 0 26 16 Z", fill: "#6e4423", stroke: "#422712", "stroke-width": 1.6 });
+    add("ellipse", { cx: 16, cy: 16, rx: 10, ry: 3.4, fill: "#efe8d8", stroke: "#6e4423", "stroke-width": 1.6 });
+    add("ellipse", { cx: 16, cy: 16, rx: 7, ry: 2.1, fill: "#c9baa0" });
   } else if (id === "wood") {
     add("rect", { x: 4, y: 12, width: 24, height: 8, rx: 3, fill: "#7d5130", stroke: "#4a2f1a", "stroke-width": 1.5 });
     add("ellipse", { cx: 27, cy: 16, rx: 2.5, ry: 4, fill: "#b08256" });
@@ -304,7 +312,7 @@ export const JOURNAL_ENTRIES = [
     id: "shelter",
     tab: "cronica",
     title: "El primer refugio",
-    text: "Un lean-to inclinado contra el viento, armado con troncos ligeros y capas de hojas de palma, evita la humedad nocturna. Ahora tengo un lugar donde descansar y guardar fuerzas."
+    text: "Una choza de ramas inclinada contra el viento, armada con troncos ligeros y capas de hojas de palma, evita la humedad nocturna. Ahora tengo un lugar donde descansar y guardar fuerzas."
   },
   {
     id: "medicine",
@@ -412,19 +420,37 @@ export const JOURNAL_ENTRIES = [
     id: "rescue_antenna",
     tab: "pistas",
     title: "Antena de la cima norte",
-    text: "En lo alto de la cordillera, azotada por el viento, encontré el mástil de cobre y la antena de emergencia. Ya solo falta llevar todas las piezas a la radio VHF del campamento oeste."
+    text: "En lo alto de la cordillera, azotada por el viento, encontré el mástil de cobre y la antena de emergencia. Conecta las 6 piezas en la radio VHF del campamento oeste."
+  },
+  {
+    id: "rescue_fuse",
+    tab: "pistas",
+    title: "Regulador estanco del escollo oeste",
+    text: "Entre las rocas salpicadas por la marea del extremo oeste hallé un cajetín amarillo de fusibles y regulador de corriente todavía seco por dentro."
+  },
+  {
+    id: "rescue_coil",
+    tab: "pistas",
+    title: "Bobina coaxial de la cueva norte",
+    text: "En el fondo de la cueva de roca apareció un carrete de cable coaxial apantallado guardado junto al carbón de algún superviviente anterior."
+  },
+  {
+    id: "rescue_mic",
+    tab: "pistas",
+    title: "Micrófono VHF del risco sureste",
+    text: "Sobre las rocas altas del sector sureste recuperé el micrófono impermeable con conector marino intacto."
   },
   {
     id: "rescue_ending",
     tab: "cronica",
     title: "Señal de rescate enviada",
-    text: "Conecté el transmisor, la batería sellada y la antena de cobre a la radio VHF del campamento oeste. Tras unos segundos de estática espesa, una voz clara respondió en el Canal 16: habían captado mi posición."
+    text: "Conecté las 6 piezas (transmisor, batería sellada, antena de cobre, regulador estanco, bobina coaxial y micrófono VHF) a la radio del campamento oeste. Tras unos segundos de estática espesa, una voz clara respondió en el Canal 16: habían captado mi posición."
   },
   {
     id: "manual_agua",
     tab: "manual",
-    title: "Agua segura: filtrar y hervir",
-    text: "Nunca bebas agua de mar. Para hacer potable el agua de arroyo: recógela (Agua cruda), fíltrala para quitar sedimentos y hiérvela en la fogata encendida para eliminar bacterias."
+    title: "Agua segura: coco hueco, filtrar y hervir",
+    text: "Nunca bebas agua de mar. Para llevar Agua cruda del arroyo, parte antes 1 Coco con 1 Piedra en tu Inventario (I) y consigue un Coco hueco. Luego filtra el agua en el filtro de capas o hiérvela en la fogata encendida."
   },
   {
     id: "manual_humedad",
@@ -454,7 +480,7 @@ export const JOURNAL_ENTRIES = [
     id: "manual_refugio",
     tab: "manual",
     title: "Dónde levantar un refugio",
-    text: "Elige tierra firme, seca y alejada de la marea o las brasas. Pulsa B (o el botón en Recetas) para trasladar tu refugio lean-to antes de terminarlo."
+    text: "Elige tierra firme, seca y alejada de la marea o las brasas. Pulsa B dos veces (o el botón en Recetas) para trasladar tu choza de ramas antes de terminarla."
   },
   {
     id: "manual_flora",
@@ -465,8 +491,8 @@ export const JOURNAL_ENTRIES = [
   {
     id: "manual_conservacion",
     tab: "manual",
-    title: "Ahumado, huerto y balizas",
-    text: "La carne y el pescado crudos se echan a perder con el paso de los días. Un ahumador junto a la fogata los conserva listos para expediciones. Puedes plantar un huerto cerca del arroyo y marcar rutas con balizas de piedra (N)."
+    title: "Ahumado, huerto, tortugas y balizas",
+    text: "La carne y el pescado crudos se echan a perder con los días; el ahumador junto a la fogata los conserva. También puedes cazar tortugas lentas en la orilla (+2 Carne cruda), armar un huerto (arriate → sembrar bayas/aloe → regar) y marcar rutas con balizas (N). No abuses de comer más de 3 cocos al día."
   },
   {
     id: "manual_regla3",
@@ -556,7 +582,7 @@ export const JOURNAL_ENTRIES = [
     id: "camp_note_west",
     tab: "pistas",
     title: "Diario de guardia (campamento oeste)",
-    text: "«Día 5: nos movimos tierra adentro buscando agua dulce. Dejamos la radio VHF aquí, pero faltan transmisor, batería y antena. Nadie de los que fueron al este regresó»."
+    text: "«Día 5: nos movimos tierra adentro buscando agua dulce. Dejamos la radio VHF aquí, pero faltan 6 piezas: transmisor, batería, antena, regulador, bobina y micrófono. Nadie de los que fueron al este regresó»."
   },
   {
     id: "camp_note_east",

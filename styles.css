@@ -718,6 +718,28 @@ html, body {
   font-variant-numeric: tabular-nums;
 }
 
+.pause-credits {
+  margin: 6px 0 0;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: var(--text-dim);
+}
+
+.pause-credits strong {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.pause-credit-link {
+  color: var(--accent);
+  text-decoration: underline;
+  font-weight: 600;
+}
+
+.pause-credit-link:hover {
+  color: #fff;
+}
+
 /* Inventario */
 .inv-grid {
   display: grid;

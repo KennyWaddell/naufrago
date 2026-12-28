@@ -163,8 +163,10 @@ export function buildSavePayload(game) {
     windbreakBuilt: Boolean(game.windbreakBuilt),
     canteenCharges: Math.max(0, Math.floor(game.canteenCharges || 0)),
     gardenStage: Math.max(0, Math.floor(game.gardenStage || 0)),
+    gardenPlanted: Boolean(game.gardenPlanted),
     gardenWatered: Boolean(game.gardenWatered),
     gardenTimer: Number((game.gardenTimer || 0).toFixed(1)),
+    dailyCocosEaten: Math.max(0, Math.floor(game.dailyCocosEaten || 0)),
     cairns: Array.isArray(game.cairns)
       ? game.cairns.slice(0, 12).map((c) => [Number(c.x.toFixed(1)), Number(c.z.toFixed(1))])
       : [],
