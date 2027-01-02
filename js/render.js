@@ -137,12 +137,13 @@ export function renderWorldView(game) {
 
   // Vegetación extra densa sectorizada (4×2) con culling espacial por distancia/vista
   if (q.shadows > 0.01 && game.meshes.foliageExtraSectors) {
+    const foliageMaxDist = Math.min(250, q.fogFar + 30);
     for (const sec of game.meshes.foliageExtraSectors) {
       const sdx = sec.cx - camX;
       const sdz = sec.cz - camZ;
       const sdist = Math.hypot(sdx, sdz);
-      if (sdist > 250) continue;
-      if (sdist > 115 && (sdx * game.camFwdVec[0] + sdz * game.camFwdVec[2]) < -75) continue;
+      if (sdist > foliageMaxDist) continue;
+      if (sdist > Math.min(115, q.fogFar * 0.75) && (sdx * game.camFwdVec[0] + sdz * game.camFwdVec[2]) < -75) continue;
       game.bindLitMesh(sec.mesh);
       gl.drawArrays(gl.TRIANGLES, 0, sec.mesh.vertexCount);
       game.trisDrawn += sec.mesh.triCount;

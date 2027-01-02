@@ -82,21 +82,21 @@ export class MeshBuilder {
   rock(cx, cy, cz, rx, ry, rz, color, seed) {
     const segs = 6;
     const top = [cx + Math.sin(seed) * 0.1 * rx, cy + ry, cz + Math.cos(seed) * 0.1 * rz];
-    const bot = [cx, cy - ry * 0.15, cz];
+    const bot = [cx, cy - ry * 0.42, cz];
     const ring = [];
     for (let i = 0; i < segs; i++) {
       const a = (i / segs) * Math.PI * 2 + seed;
       const jitter = 0.78 + 0.34 * Math.abs(Math.sin(seed * 3.1 + i * 2.1));
       ring.push([
         cx + Math.cos(a) * rx * jitter,
-        cy + ry * (0.32 + 0.18 * Math.cos(i + seed)),
+        cy + ry * (0.22 + 0.16 * Math.cos(i + seed)),
         cz + Math.sin(a) * rz * jitter
       ]);
     }
     for (let i = 0; i < segs; i++) {
       const n = (i + 1) % segs;
-      this.tri(ring[i], ring[n], top, color);
-      this.tri(ring[n], ring[i], bot, color);
+      this.tri(ring[n], ring[i], top, color);
+      this.tri(ring[i], ring[n], bot, color);
     }
   }
 

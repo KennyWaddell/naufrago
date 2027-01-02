@@ -2,7 +2,7 @@
 // ============================================================================
 export const CONFIG = {
   version: "v0.9.0-beta",
-  cacheName: "naufrago-mvp-v0.9.0-beta.27",
+  cacheName: "naufrago-mvp-v0.9.0-beta.28",
   prologueEnabled: false,
   storageKey: (() => {
     try { return new URLSearchParams(window.location.search).get("debug") === "1" ? "naufrago_mvp_debug_v1" : "naufrago_mvp_save_v1"; }

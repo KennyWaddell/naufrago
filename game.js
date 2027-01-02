@@ -29,8 +29,18 @@ class NaufragoGame {
     }
 
     this.audio = new ProceduralAudio();
-    this.quality = "normal";
-    this.showDebug = false;
+    this.quality = (() => {
+      try {
+        const saved = localStorage.getItem("naufrago_quality_v1");
+        return saved && CONFIG.quality[saved] ? saved : "normal";
+      } catch (_) { return "normal"; }
+    })();
+    this.showDebug = (() => {
+      try {
+        return localStorage.getItem("naufrago_fps_v1") === "1";
+      } catch (_) { return false; }
+    })();
+    this.skipLookEvents = 0;
     this.state = STATES.BOOT;
     this.hasSave = false;
     this.weather = "Soleado"; // Soleado | Nublado | Lluvia | Tormenta
@@ -970,7 +980,7 @@ class NaufragoGame {
       [0.5, -39.5, 2.2, 1.6, 1.7, 5.1]
     ];
     for (const rk of rocks) {
-      const ry = getTerrainHeight(rk[0], rk[1]);
+      const ry = getTerrainHeight(rk[0], rk[1]) - rk[3] * 0.28;
       world.rock(rk[0], ry, rk[1], rk[2], rk[3], rk[4], [0.46, 0.45, 0.43], rk[5]);
       this.colliders.push({ x: rk[0], z: rk[1], r: rk[2] * 0.82 });
       this.shadowSpots.push({ x: rk[0], z: rk[1], r: rk[2] * 1.45, a: 0.5 });
@@ -1213,15 +1223,34 @@ class NaufragoGame {
     chS2.box(chx, chy + 0.48, chz + 0.36, 0.18, 0.14, 0.06, [0.76, 0.68, 0.48], 0);
     const chestStages = [chS1, chS2].map((b) => b.upload(gl));
 
-    // Cueva / abrigo natural de roca en la ladera norte (techo seco real contra lluvia/sol)
+    // Cueva / abrigo natural de roca en la ladera norte (techo seco real anclado a la pendiente)
     const [cvx, cvz] = CONFIG.cavePos;
     const cvy = getTerrainHeight(cvx, cvz);
+    const cvMinY = Math.min(
+      cvy,
+      getTerrainHeight(cvx - 4.0, cvz - 3.2),
+      getTerrainHeight(cvx + 4.0, cvz - 3.2),
+      getTerrainHeight(cvx - 4.0, cvz + 2.4),
+      getTerrainHeight(cvx + 4.0, cvz + 2.4)
+    ) - 0.9;
+    const cvMaxY = Math.max(
+      cvy,
+      getTerrainHeight(cvx - 4.0, cvz - 3.2),
+      getTerrainHeight(cvx + 4.0, cvz - 3.2),
+      getTerrainHeight(cvx - 4.0, cvz + 2.4),
+      getTerrainHeight(cvx + 4.0, cvz + 2.4)
+    );
+    const cvWallTop = Math.max(cvy + 3.2, cvMaxY + 0.3);
+    const cvWallH = cvWallTop - cvMinY;
+    const cvFloorH = (cvy + 0.08) - cvMinY;
     const caveBuilder = new MeshBuilder();
-    caveBuilder.rock(cvx - 3.6, cvy + 1.4, cvz - 0.6, 1.5, 2.2, 2.6, [0.34, 0.35, 0.36], 0.4); // pared izq
-    caveBuilder.rock(cvx + 3.6, cvy + 1.4, cvz - 0.6, 1.5, 2.2, 2.6, [0.32, 0.33, 0.35], 1.1); // pared der
-    caveBuilder.rock(cvx, cvy + 1.5, cvz - 3.0, 4.1, 2.3, 1.4, [0.28, 0.29, 0.31], 0.8); // fondo
-    caveBuilder.box(cvx, cvy + 3.1, cvz - 0.8, 8.2, 1.2, 5.4, [0.38, 0.39, 0.37], 0.04); // techo seco
-    caveBuilder.box(cvx, cvy + 0.04, cvz - 0.8, 6.2, 0.1, 4.4, [0.26, 0.24, 0.22], 0); // suelo plano
+    caveBuilder.box(cvx - 3.4, cvMinY + cvWallH * 0.5, cvz - 0.8, 1.5, cvWallH, 5.2, [0.33, 0.34, 0.35], 0.04); // pared izq anclada
+    caveBuilder.box(cvx + 3.4, cvMinY + cvWallH * 0.5, cvz - 0.8, 1.5, cvWallH, 5.2, [0.31, 0.32, 0.34], -0.04); // pared der anclada
+    caveBuilder.box(cvx, cvMinY + cvWallH * 0.5, cvz - 3.1, 8.2, cvWallH, 1.6, [0.27, 0.28, 0.30], 0); // fondo anclado
+    caveBuilder.rock(cvx - 1.6, cvWallTop - 0.1, cvz - 1.0, 3.2, 1.25, 3.1, [0.36, 0.37, 0.35], 0.4); // bóveda izq
+    caveBuilder.rock(cvx + 1.5, cvWallTop - 0.05, cvz - 1.1, 3.3, 1.3, 3.2, [0.34, 0.35, 0.34], 1.3); // bóveda der
+    caveBuilder.box(cvx, cvy + 3.1, cvz - 0.8, 7.6, 0.75, 4.9, [0.35, 0.36, 0.34], 0.04); // techo seco
+    caveBuilder.box(cvx, cvMinY + cvFloorH * 0.5, cvz - 0.8, 6.8, cvFloorH, 4.8, [0.28, 0.26, 0.24], 0); // base y suelo macizo
     const caveMesh = caveBuilder.upload(gl);
 
     // Balsa improvisada (visible bajo el jugador al navegar en superficie)
@@ -2173,6 +2202,7 @@ class NaufragoGame {
       const order = CONFIG.qualityOrder;
       const idx = order.indexOf(this.quality);
       this.quality = order[(idx + 1) % order.length];
+      try { localStorage.setItem("naufrago_quality_v1", this.quality); } catch (_) { /* ignore */ }
       const label = CONFIG.quality[this.quality].label;
       this.dom.btnQuality.textContent = label;
       this.dom.btnPauseQuality.textContent = "Calidad: " + label;
@@ -2184,6 +2214,7 @@ class NaufragoGame {
 
     this.dom.btnDebug.addEventListener("click", () => {
       this.showDebug = !this.showDebug;
+      try { localStorage.setItem("naufrago_fps_v1", this.showDebug ? "1" : "0"); } catch (_) { /* ignore */ }
       this.dom.debugPanel.classList.toggle("hidden", !this.showDebug);
       this.dom.btnDebug.classList.toggle("active", this.showDebug);
     });
@@ -2504,15 +2535,25 @@ class NaufragoGame {
     });
 
     document.addEventListener("pointerlockchange", () => {
-      this.pointerLocked = document.pointerLockElement === this.canvas;
+      const locked = document.pointerLockElement === this.canvas;
+      if (locked && !this.pointerLocked) {
+        this.skipLookEvents = 2;
+      }
+      this.pointerLocked = locked;
       this.updateClickHint();
     });
 
     document.addEventListener("mousemove", (e) => {
       if ((this.state !== STATES.PLAYING && this.state !== STATES.SHIP_PROLOGUE) || !this.pointerLocked) return;
+      if (this.skipLookEvents > 0) {
+        this.skipLookEvents--;
+        return;
+      }
+      const mx = clamp(e.movementX || 0, -120, 120);
+      const my = clamp(e.movementY || 0, -120, 120);
       const sens = this.lookSens || 1.0;
-      this.player.yaw -= e.movementX * 0.0024 * sens;
-      this.player.pitch = clamp(this.player.pitch - e.movementY * 0.0022 * sens, -1.05, 1.05);
+      this.player.yaw -= mx * 0.0024 * sens;
+      this.player.pitch = clamp(this.player.pitch - my * 0.0022 * sens, -1.05, 1.05);
     });
 
     // Teclado
@@ -3361,7 +3402,15 @@ class NaufragoGame {
     if (this.dom.pauseVersion) {
       this.dom.pauseVersion.textContent = `Versión ${CONFIG.version} · Caché SW: ${CONFIG.cacheName}`;
     }
-    this.dom.btnQuality.textContent = CONFIG.quality[this.quality].label;
+    const qLabel = (CONFIG.quality[this.quality] || CONFIG.quality.normal).label;
+    this.dom.btnQuality.textContent = qLabel;
+    if (this.dom.btnPauseQuality) this.dom.btnPauseQuality.textContent = "Calidad: " + qLabel;
+    if (this.dom.btnCtrlQuality) this.dom.btnCtrlQuality.textContent = "Calidad: " + qLabel;
+    if (this.dom.btnShipQuality) this.dom.btnShipQuality.textContent = qLabel;
+    if (this.dom.debugPanel) this.dom.debugPanel.classList.toggle("hidden", !this.showDebug);
+    if (this.dom.btnDebug) this.dom.btnDebug.classList.toggle("active", this.showDebug);
+    this.lastConditionsKey = "__force__";
+    this.updateConditionsUI();
     this.updateHotbarUI();
     this.updateHudUI();
     this.updateClickHint();
@@ -4249,9 +4298,10 @@ class NaufragoGame {
       const dist = Math.hypot(dx, dz);
       if (dist > maxRange) return;
       if (this.adminFly && Math.abs(this.flyY - getTerrainHeight(tx, tz)) > 4.2) return;
+      const dotMin = action === "pickup" ? 0.56 : CONFIG.interactDotMin;
       const dot = dist > 0.01 ? (dx * fwdX + dz * fwdZ) / dist : 1;
-      if (dot < CONFIG.interactDotMin && dist > 1.35) return;
-      const score = dist - dot * 1.1;
+      if (dot < dotMin && dist > 1.35) return;
+      const score = dist - dot * 1.1 - (action === "pickup" ? 0.55 : 0);
       if (score < bestScore) {
         bestScore = score;
         best = { label, action, data };
@@ -4430,9 +4480,9 @@ class NaufragoGame {
     }
 
     // Paravientos detrás de la fogata (reduce gasto en Viento fuerte y Lluvia)
-    if (!this.windbreakBuilt) {
+    if (!this.windbreakBuilt && this.campfireStage >= 4) {
       const okWb = (this.inventory.wood || 0) >= 3 && (this.inventory.rope || 0) >= 1;
-      consider(this.campfirePos[0], this.campfirePos[1] - 1.4, okWb ? "Construir Paravientos (3 Madera + 1 Cuerda)" : "Paravientos: requiere 3 Madera + 1 Cuerda", "windbreak_build", null);
+      consider(this.campfirePos[0], this.campfirePos[1] - 1.4, okWb ? "Construir Paravientos (3 Madera + 1 Cuerda)" : "Paravientos: requiere 3 Madera + 1 Cuerda", "windbreak_build", null, 2.6);
     }
 
     // Huerto básico cerca del arroyo (1. arriate → 2. sembrar bayas/aloe → 3. regar → cosechar)
@@ -6384,6 +6434,9 @@ class NaufragoGame {
       if (this.dom.moraleRow) this.dom.moraleRow.classList.add("hidden");
     }
     if (this.stats.health <= 0) {
+      this.stats.health = 0;
+      this.updateHudUI();
+      this.updateConditionsUI();
       this.state = STATES.GAMEOVER;
       this.fishingState = "idle";
       this.fishingTimer = 0;
@@ -6464,9 +6517,9 @@ class NaufragoGame {
       const swimUp = this.keys.has("Space") || this.touchSurfaceHeld;
       const movingFwd = this.keys.has("KeyW") || this.keys.has("ArrowUp") || this.joyVec.y < -0.25;
       if (diveDown) this.swimY -= 2.4 * dt;
-      else if (swimUp) this.swimY += 2.6 * dt;
+      else if (swimUp) this.swimY += 3.8 * dt;
       else if (this.player.pitch < -0.28 && movingFwd) this.swimY -= 1.8 * dt;
-      else if (this.player.pitch > 0.25 && this.joyVec.y < -0.25) this.swimY += 1.8 * dt;
+      else if (this.player.pitch > 0.25 && movingFwd) this.swimY += 2.0 * dt;
       this.swimY = clamp(this.swimY, groundY + 0.55, tideY + 0.25);
       this.underwater = this.swimY < tideY - 0.05;
     } else {
