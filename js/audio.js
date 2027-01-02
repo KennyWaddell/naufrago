@@ -34,8 +34,19 @@ export class ProceduralAudio {
     try {
       this.ctx = new AudioCtx();
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 0.45 * this.volume;
-      this.master.connect(this.ctx.destination);
+      this.master.gain.value = this.muted ? 0 : 0.95 * this.volume;
+      if (typeof this.ctx.createDynamicsCompressor === "function") {
+        this.compressor = this.ctx.createDynamicsCompressor();
+        this.compressor.threshold.value = -14;
+        this.compressor.knee.value = 12;
+        this.compressor.ratio.value = 4;
+        this.compressor.attack.value = 0.004;
+        this.compressor.release.value = 0.12;
+        this.master.connect(this.compressor);
+        this.compressor.connect(this.ctx.destination);
+      } else {
+        this.master.connect(this.ctx.destination);
+      }
 
       const noiseBuf = this.createBrownNoiseBuffer(3.0);
       this.noiseBuf = noiseBuf;
@@ -206,14 +217,14 @@ export class ProceduralAudio {
   setMuted(muted) {
     this.muted = Boolean(muted);
     if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.45 * this.volume, this.ctx.currentTime, 0.06);
+      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.95 * this.volume, this.ctx.currentTime, 0.06);
     }
   }
 
   setVolume(norm) {
     this.volume = clamp(Number.isFinite(norm) ? norm : 1.0, 0, 1);
     if (this.master && this.ctx) {
-      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.45 * this.volume, this.ctx.currentTime, 0.06);
+      this.master.gain.setTargetAtTime(this.muted ? 0 : 0.95 * this.volume, this.ctx.currentTime, 0.06);
     }
   }
 

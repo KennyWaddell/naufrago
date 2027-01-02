@@ -717,6 +717,7 @@ class NaufragoGame {
         world.box(bx + ox * 1.35, by + bh * 0.92, bz + oz * 1.25, 0.72, 0.08, 0.18, [0.24, 0.48, 0.2], s * 1.1);
         world.box(bx + ox * 1.35, by + bh * 0.78, bz + oz * 1.25, 0.62, 0.08, 0.16, [0.2, 0.42, 0.17], s * 2.1);
       }
+      this.colliders.push({ x: bx, z: bz, r: 0.52 });
     }
 
     // Coníferas / árboles de montaña en laderas y alrededores de la cima
@@ -776,9 +777,12 @@ class NaufragoGame {
     world.box(scx + 4.4, scy + 1.72, scz + 2.2, 0.09, 0.09, 2.2, [0.34, 0.23, 0.14], 0);
     world.box(scx + 4.4, scy + 1.32, scz + 1.75, 0.06, 0.65, 0.52, [0.74, 0.68, 0.52], 0);
     world.box(scx + 4.4, scy + 1.36, scz + 2.55, 0.06, 0.58, 0.45, [0.78, 0.34, 0.18], 0);
+    this.colliders.push({ x: scx + 4.4, z: scz + 1.2, r: 0.25 });
+    this.colliders.push({ x: scx + 4.4, z: scz + 3.2, r: 0.25 });
     // Poste de señalización con paño visible entre árboles
     world.cylinder(scx - 4.8, scy, scz + 2.8, 0.09, 0.06, 4.6, 5, [0.34, 0.22, 0.13]);
     world.box(scx - 4.1, scy + 4.1, scz + 2.8, 1.35, 0.58, 0.08, [0.88, 0.34, 0.16], 0.1);
+    this.colliders.push({ x: scx - 4.8, z: scz + 2.8, r: 0.28 });
     // Caja naranja de salvamento y salvavidas del M/V Christine
     world.box(scx + 2.6, scy + 0.34, scz + 1.6, 0.92, 0.68, 0.62, [0.82, 0.31, 0.12], -0.25);
     world.box(scx + 2.6, scy + 0.72, scz + 1.6, 0.58, 0.08, 0.36, [0.95, 0.92, 0.85], -0.25);
@@ -800,6 +804,8 @@ class NaufragoGame {
       world.cylinder(wx + 1.2, wy, wz + 0.5, 0.34, 0.32, 0.85, 7, [0.38, 0.26, 0.16]);
       world.box(wx - 1.3, wy + 0.1, wz - 0.6, 2.2, 0.12, 0.38, [0.34, 0.24, 0.15], rot + 0.6);
       world.box(wx + 0.4, wy + 0.12, wz - 1.2, 0.58, 0.22, 0.44, [0.84, 0.32, 0.14], -rot); // resto naranja
+      this.colliders.push({ x: wx, z: wz, r: 0.68 });
+      this.colliders.push({ x: wx + 1.2, z: wz + 0.5, r: 0.42 });
     };
     addBeachWreck(-215, 2.5, 0.35);
     addBeachWreck(210, 2.2, -0.45);
@@ -811,6 +817,7 @@ class NaufragoGame {
       }
       world.box(ox + 1.5, oy + 0.14, oz - 0.9, 1.35, 0.1, 1.1, [0.34, 0.24, 0.18], 0.4); // chapa oxidada
       world.cylinder(ox - 1.4, oy, oz + 0.8, 0.08, 0.06, 1.9, 4, [0.28, 0.20, 0.13]);
+      this.colliders.push({ x: ox - 1.4, z: oz + 0.8, r: 0.25 });
     };
     addOldCamp(115, -135);
     addOldCamp(-80, -210);
@@ -865,6 +872,8 @@ class NaufragoGame {
     const rkY = getTerrainHeight(tx + 5.8, tz + 3.2);
     world.cylinder(tx + 5.8, rkY, tz + 2.0, 0.08, 0.06, 2.2, 4, [0.26, 0.18, 0.12]);
     world.cylinder(tx + 5.8, rkY, tz + 4.4, 0.08, 0.06, 2.2, 4, [0.26, 0.18, 0.12]);
+    this.colliders.push({ x: tx + 5.8, z: tz + 2.0, r: 0.25 });
+    this.colliders.push({ x: tx + 5.8, z: tz + 4.4, r: 0.25 });
     world.box(tx + 5.8, rkY + 2.1, tz + 3.2, 0.1, 0.1, 2.6, [0.28, 0.19, 0.12], 0);
     world.box(tx + 5.8, rkY + 1.55, tz + 2.6, 0.08, 0.82, 0.26, [0.58, 0.20, 0.16], 0);
     world.box(tx + 5.8, rkY + 1.5, tz + 3.8, 0.08, 0.78, 0.26, [0.68, 0.64, 0.54], 0);
@@ -1425,6 +1434,7 @@ class NaufragoGame {
         foliageExtra.cylinder(gx, gy, gz, 0.28, 0.18, th, 5, [0.34, 0.23, 0.14]);
         const cc = gx > 80 ? [0.11, 0.26, 0.14] : [0.17, 0.4, 0.18];
         foliageExtra.rock(gx, gy + th + 0.3, gz, 2.3 + (i % 2) * 0.7, 1.5, 2.2, cc, i);
+        this.colliders.push({ x: gx, z: gz, r: 0.48, extraTree: true });
       } else if (i % 7 === 0) {
         foliageExtra.rock(gx + 0.22, gy, gz - 0.15, 0.18, 0.12, 0.17, [0.49, 0.48, 0.45], i);
       } else if (i % 13 === 0) {
@@ -6265,7 +6275,9 @@ class NaufragoGame {
 
       let blocked = false;
       if (!this.adminFly) {
+      const showExtraTrees = ((CONFIG.quality[this.quality] || CONFIG.quality.normal).shadows || 0) > 0.01;
       for (const c of this.colliders) {
+        if (c.extraTree && !showExtraTrees) continue;
         const d = Math.hypot(nx - c.x, nz - c.z);
         if (d < c.r + CONFIG.playerRadius) {
           blocked = true;
@@ -6298,6 +6310,15 @@ class NaufragoGame {
         const hitCaveR = nx > cvX + 2.65 - r && nx < cvX + 4.15 + r && nz > cvZ - 3.4 - r && nz < cvZ + 1.8 + r;
         const hitCaveB = nx > cvX - 4.1 - r && nx < cvX + 4.1 + r && nz > cvZ - 3.9 - r && nz < cvZ - 2.3 + r;
         if (hitCaveL || hitCaveR || hitCaveB) blocked = true;
+      }
+      // Colisiones con estaciones construidas del campamento
+      if (!blocked) {
+        const pr = CONFIG.playerRadius;
+        if (this.smokerBuilt && Math.hypot(nx - (this.campfirePos[0] + 2.2), nz - this.campfirePos[1]) < 0.62 + pr) blocked = true;
+        if (this.windbreakBuilt && Math.abs(nx - this.campfirePos[0]) < 1.1 + pr && Math.abs(nz - (this.campfirePos[1] - 1.35)) < 0.24 + pr) blocked = true;
+        if (this.waterFilterStage >= 1 && Math.hypot(nx - CONFIG.waterFilterPos[0], nz - CONFIG.waterFilterPos[1]) < 0.56 + pr) blocked = true;
+        if (this.rainCatcherStage >= 1 && Math.hypot(nx - CONFIG.rainCatcherPos[0], nz - CONFIG.rainCatcherPos[1]) < 0.56 + pr) blocked = true;
+        if (this.chestStage >= 1 && Math.hypot(nx - (this.cabinPos[0] + 2.9), nz - (this.cabinPos[1] + 2.2)) < 0.56 + pr) blocked = true;
       }
       if (!blocked) {
         this.player.x = nx;
