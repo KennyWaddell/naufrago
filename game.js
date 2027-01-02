@@ -108,6 +108,9 @@ class NaufragoGame {
     }
     this.joyTouchId = null;
     this.joyOrigin = { x: 0, y: 0 };
+    this.joyFwdHold = 0;
+    this.joyLastFwdTap = 0;
+    this.joySprintActive = false;
 
     // Datos de partida
     this.playerName = "";
@@ -1023,39 +1026,85 @@ class NaufragoGame {
       }
     }
 
-    // Arroyo y manantial de agua dulce bien definidos con lecho y piedras de orilla
+    // Altura exacta del triángulo del terreno renderizado (evita que la malla gruesa tape el arroyo)
+    const sampleTerrainMeshY = (px, pz) => {
+      const ix = clamp(Math.floor((px - xMin) / dx), 0, nx - 1);
+      const iz = clamp(Math.floor((pz - zMin) / dz), 0, nz - 1);
+      const tx0 = xMin + ix * dx;
+      const tx1 = tx0 + dx;
+      const tz0 = zMin + iz * dz;
+      const tz1 = tz0 + dz;
+      const u = clamp((px - tx0) / dx, 0, 1);
+      const v = clamp((pz - tz0) / dz, 0, 1);
+      const h00 = getTerrainHeight(tx0, tz0);
+      const h10 = getTerrainHeight(tx1, tz0);
+      const h11 = getTerrainHeight(tx1, tz1);
+      const h01 = getTerrainHeight(tx0, tz1);
+      // MeshBuilder.quad usa tri(a,b,c) para u>=v y tri(a,c,d) para u<v
+      return u >= v
+        ? h00 + u * (h10 - h00) + v * (h11 - h10)
+        : h00 + u * (h11 - h01) + v * (h01 - h00);
+    };
+
+    // Arroyo y manantial de agua dulce bien visibles sobre la superficie real del terreno
     const stream = new MeshBuilder();
     for (let i = 0; i < 18; i++) {
       const z0 = -18 + i * 1.4;
       const z1 = z0 + 1.4;
       const cx0 = getStreamXAt(z0);
       const cx1 = getStreamXAt(z1);
-      const y0 = Math.max(-0.01, getTerrainHeight(cx0 - 1.0, z0), getTerrainHeight(cx0, z0), getTerrainHeight(cx0 + 1.0, z0)) + 0.09;
-      const y1 = Math.max(-0.01, getTerrainHeight(cx1 - 1.0, z1), getTerrainHeight(cx1, z1), getTerrainHeight(cx1 + 1.0, z1)) + 0.09;
+      const y0 = Math.max(
+        -0.01,
+        sampleTerrainMeshY(cx0 - 1.18, z0),
+        sampleTerrainMeshY(cx0, z0),
+        sampleTerrainMeshY(cx0 + 1.18, z0)
+      ) + 0.08;
+      const y1 = Math.max(
+        -0.01,
+        sampleTerrainMeshY(cx1 - 1.18, z1),
+        sampleTerrainMeshY(cx1, z1),
+        sampleTerrainMeshY(cx1 + 1.18, z1)
+      ) + 0.08;
       const col = i % 2 === 0 ? [0.16, 0.78, 0.92] : [0.12, 0.70, 0.86];
       stream.quad(
         [cx0 - 1.18, y0, z0],
-        [cx0 + 1.18, y0, z0],
-        [cx1 + 1.18, y1, z1],
         [cx1 - 1.18, y1, z1],
+        [cx1 + 1.18, y1, z1],
+        [cx0 + 1.18, y0, z0],
         col
       );
       if (i % 2 === 0 && z0 < 4.5) {
-        const syL = getTerrainHeight(cx0 - 1.32, z0);
-        const syR = getTerrainHeight(cx0 + 1.32, z0);
-        world.rock(cx0 - 1.32, syL + 0.05, z0, 0.28, 0.16, 0.28, [0.46, 0.48, 0.50], i * 0.7);
-        world.rock(cx0 + 1.32, syR + 0.05, z0 + 0.4, 0.26, 0.15, 0.26, [0.42, 0.44, 0.47], i * 1.1);
+        const syL = Math.max(getTerrainHeight(cx0 - 1.32, z0), sampleTerrainMeshY(cx0 - 1.32, z0));
+        const syR = Math.max(getTerrainHeight(cx0 + 1.32, z0 + 0.4), sampleTerrainMeshY(cx0 + 1.32, z0 + 0.4));
+        world.rock(cx0 - 1.32, syL + 0.04, z0, 0.28, 0.16, 0.28, [0.46, 0.48, 0.50], i * 0.7);
+        world.rock(cx0 + 1.32, syR + 0.04, z0 + 0.4, 0.26, 0.15, 0.26, [0.42, 0.44, 0.47], i * 1.1);
       }
     }
     // Poza del manantial de agua dulce en (-5.5 m) con corona de piedras claras
     const spX = getStreamXAt(-5.5);
-    const spY = Math.max(getTerrainHeight(spX - 1.4, -5.5), getTerrainHeight(spX, -5.5), getTerrainHeight(spX + 1.4, -5.5)) + 0.11;
-    stream.cylinder(spX, spY - 0.04, -5.5, 1.95, 1.85, 0.12, 10, [0.18, 0.84, 0.96]);
+    let spBaseY = sampleTerrainMeshY(spX, -5.5);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      spBaseY = Math.max(spBaseY, sampleTerrainMeshY(spX + Math.cos(a) * 1.9, -5.5 + Math.sin(a) * 1.85));
+    }
+    const spY = spBaseY + 0.11;
+    stream.cylinder(spX, spY - 0.14, -5.5, 2.02, 1.88, 0.16, 10, [0.16, 0.78, 0.92]);
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const a1 = ((i + 1) / 10) * Math.PI * 2;
+      stream.tri(
+        [spX, spY + 0.02, -5.5],
+        [spX + Math.cos(a1) * 1.88, spY + 0.02, -5.5 + Math.sin(a1) * 1.88],
+        [spX + Math.cos(a) * 1.88, spY + 0.02, -5.5 + Math.sin(a) * 1.88],
+        [0.18, 0.84, 0.96]
+      );
+    }
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       const rx = spX + Math.cos(a) * 2.05;
       const rz = -5.5 + Math.sin(a) * 1.95;
-      world.rock(rx, getTerrainHeight(rx, rz) + 0.06, rz, 0.34, 0.2, 0.34, [0.52, 0.54, 0.56], i * 0.8);
+      const ry = Math.max(getTerrainHeight(rx, rz), sampleTerrainMeshY(rx, rz));
+      world.rock(rx, ry + 0.04, rz, 0.34, 0.2, 0.34, [0.52, 0.54, 0.56], i * 0.8);
     }
 
     // 3. Fogata por etapas (yesca, leño 1, leño 2, núcleo encendido)
@@ -2790,6 +2839,12 @@ class NaufragoGame {
       this.joyTouchId = t.identifier;
       this.joyOrigin.x = t.clientX;
       this.joyOrigin.y = t.clientY;
+      const now = performance.now();
+      if (now - (this.joyLastFwdTap || 0) < 420) {
+        this.joySprintActive = true;
+      }
+      this.joyLastFwdTap = now;
+      this.joyFwdHold = 0;
       if (this.dom.joystickBase) {
         const rect = this.dom.joystickZone.getBoundingClientRect();
         const half = 48;
@@ -2824,12 +2879,14 @@ class NaufragoGame {
           this.joyTouchId = null;
           this.joyVec.x = 0;
           this.joyVec.y = 0;
+          this.joyFwdHold = 0;
+          this.joySprintActive = false;
           this.dom.joystickKnob.style.transform = "translate(0, 0)";
           if (this.dom.joystickBase) {
             this.dom.joystickBase.style.left = "";
             this.dom.joystickBase.style.top = "";
             this.dom.joystickBase.style.bottom = "";
-            this.dom.joystickBase.classList.remove("active");
+            this.dom.joystickBase.classList.remove("active", "sprinting");
           }
         }
       }
@@ -3397,6 +3454,9 @@ class NaufragoGame {
     this.journalReturnState = STATES.PLAYING;
     if (this.keys && this.keys.clear) this.keys.clear();
     this.joyVec = { x: 0, y: 0 };
+    this.joyFwdHold = 0;
+    this.joySprintActive = false;
+    if (this.dom.joystickBase) this.dom.joystickBase.classList.remove("sprinting");
     this.isCrouching = false;
     this.isSprinting = false;
     this.currentEyeHeight = CONFIG.eyeHeight;
@@ -6165,9 +6225,19 @@ class NaufragoGame {
     if (this.keys.has("KeyD") || this.keys.has("ArrowRight")) moveX += 1;
 
     const joyMag = Math.hypot(this.joyVec.x, this.joyVec.y);
-    const wantsSprint = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight") || joyMag >= 0.88;
+    if (this.joyVec.y <= -0.62) {
+      this.joyFwdHold = (this.joyFwdHold || 0) + dt;
+      if (this.joyFwdHold >= 0.45) this.joySprintActive = true;
+    } else if (this.joyVec.y > -0.3) {
+      this.joyFwdHold = 0;
+      this.joySprintActive = false;
+    }
+    const wantsSprint = this.keys.has("ShiftLeft") || this.keys.has("ShiftRight") || joyMag >= 0.82 || Boolean(this.joySprintActive);
     const isMoving = Math.hypot(moveX, moveZ) > 0.01;
     this.isSprinting = wantsSprint && isMoving && !this.isCrouching && this.stats.energy > 8;
+    if (this.dom.joystickBase) {
+      this.dom.joystickBase.classList.toggle("sprinting", this.touchMode && this.isSprinting);
+    }
     const speedMult = this.isSprinting ? CONFIG.sprintMult : (this.isCrouching ? CONFIG.crouchMult : 1);
 
     const targetEye = this.isCrouching ? CONFIG.crouchEyeHeight : CONFIG.eyeHeight;
@@ -6219,6 +6289,15 @@ class NaufragoGame {
         const hitFrontWall = nz > cabZ + 2.45 - r && nz < cabZ + 2.65 + r && nx > cabX - 2.95 - r && nx < cabX + 2.95 + r;
         const inDoorGap = Math.abs(nx - cabX) < 0.62 && this.cabinDoorOpen;
         if (hitBack || hitLeft || hitRight || (hitFrontWall && !inDoorGap)) blocked = true;
+      }
+      // Colisiones sólidas AABB con las 3 paredes rocosas de la cueva (entrada abierta al sur +Z)
+      if (!blocked) {
+        const [cvX, cvZ] = CONFIG.cavePos;
+        const r = CONFIG.playerRadius;
+        const hitCaveL = nx > cvX - 4.15 - r && nx < cvX - 2.65 + r && nz > cvZ - 3.4 - r && nz < cvZ + 1.8 + r;
+        const hitCaveR = nx > cvX + 2.65 - r && nx < cvX + 4.15 + r && nz > cvZ - 3.4 - r && nz < cvZ + 1.8 + r;
+        const hitCaveB = nx > cvX - 4.1 - r && nx < cvX + 4.1 + r && nz > cvZ - 3.9 - r && nz < cvZ - 2.3 + r;
+        if (hitCaveL || hitCaveR || hitCaveB) blocked = true;
       }
       if (!blocked) {
         this.player.x = nx;

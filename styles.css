@@ -582,6 +582,15 @@ html, body {
   opacity: 1;
 }
 
+.joystick-base.sprinting {
+  border-color: rgba(122, 240, 214, 0.92);
+  box-shadow: 0 0 14px rgba(122, 240, 214, 0.45);
+}
+
+.joystick-base.sprinting .joystick-knob {
+  background: rgba(122, 240, 214, 0.88);
+}
+
 .joystick-knob {
   width: 40px;
   height: 40px;
