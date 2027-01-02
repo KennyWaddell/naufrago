@@ -1,4 +1,4 @@
-const CACHE_NAME = "naufrago-mvp-v0.9.0-beta.28";
+const CACHE_NAME = "naufrago-mvp-v0.9.0-beta.29";
 const ASSETS = [
   "./",
   "./index.html",

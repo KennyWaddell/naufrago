@@ -41,6 +41,7 @@ class NaufragoGame {
       } catch (_) { return false; }
     })();
     this.skipLookEvents = 0;
+    this.contextLost = false;
     this.state = STATES.BOOT;
     this.hasSave = false;
     this.weather = "Soleado"; // Soleado | Nublado | Lluvia | Tormenta
@@ -523,6 +524,7 @@ class NaufragoGame {
 
   initWebGL() {
     const gl = this.gl;
+    this.colliders = [];
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.disable(gl.CULL_FACE);
@@ -2531,6 +2533,42 @@ class NaufragoGame {
       if (this.state === STATES.PLAYING) {
         e.preventDefault();
         this.toggleZoom();
+      }
+    });
+
+    this.canvas.addEventListener("webglcontextlost", (e) => {
+      e.preventDefault();
+      this.contextLost = true;
+      if (this.state === STATES.PLAYING) this.scheduleSave(true);
+      if (document.pointerLockElement === this.canvas) document.exitPointerLock();
+      if (this.dom.webglError) {
+        const title = this.dom.webglError.querySelector(".prologue-title");
+        const msg = this.dom.webglError.querySelector(".prologue-line");
+        if (title) title.textContent = "Contexto WebGL perdido";
+        if (msg) msg.textContent = "El navegador suspendió los gráficos 3D. Espera un momento o recarga la página.";
+        this.dom.webglError.classList.remove("hidden");
+      }
+    });
+
+    this.canvas.addEventListener("webglcontextrestored", () => {
+      try {
+        const savedPalms = new Map(
+          (this.palmTrees || []).map((pm) => [pm.id, { c: pm.cocosLeft, h: pm.chopLeft }])
+        );
+        this.initWebGL();
+        for (const pm of (this.palmTrees || [])) {
+          const prev = savedPalms.get(pm.id);
+          if (prev) {
+            if (typeof prev.c === "number") pm.cocosLeft = prev.c;
+            if (typeof prev.h === "number") pm.chopLeft = prev.h;
+          }
+        }
+        this.resize();
+        this.contextLost = false;
+        if (this.dom.webglError) this.dom.webglError.classList.add("hidden");
+        if (this.state === STATES.PLAYING) this.showToast("Gráficos WebGL restaurados.");
+      } catch (err) {
+        console.error("No se pudo restaurar WebGL:", err);
       }
     });
 
@@ -6713,6 +6751,11 @@ class NaufragoGame {
   }
 
   loop(ts) {
+    if (this.contextLost) {
+      this.lastTs = ts;
+      requestAnimationFrame((nextTs) => this.loop(nextTs));
+      return;
+    }
     try {
       if (!this.lastTs) this.lastTs = ts;
       const rawDt = (ts - this.lastTs) / 1000;

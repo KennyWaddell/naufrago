@@ -43,14 +43,45 @@ const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
 function hasForbiddenKey(obj, depth = 0) {
   if (depth > 5 || !obj || typeof obj !== "object") return false;
+  if (Array.isArray(obj)) {
+    for (const item of obj) {
+      if (item && typeof item === "object" && hasForbiddenKey(item, depth + 1)) return true;
+    }
+    return false;
+  }
   for (const key of Object.keys(obj)) {
     if (FORBIDDEN_KEYS.has(key)) return true;
     const val = obj[key];
-    if (val && typeof val === "object" && !Array.isArray(val)) {
+    if (val && typeof val === "object") {
       if (hasForbiddenKey(val, depth + 1)) return true;
     }
   }
   return false;
+}
+
+const DROP_TYPES = new Set(["torch", "spear", "fishingRod"]);
+const SMOKER_ITEMS = new Set(["", "fish", "meat"]);
+
+function isPosPair(v) {
+  return Array.isArray(v) && v.length === 2 && numOk(v[0], -340, 340) && numOk(v[1], -320, 110);
+}
+
+function isStringArray(v, maxLen, maxItemLen = 64) {
+  if (!Array.isArray(v) || v.length > maxLen) return false;
+  for (const item of v) {
+    if (typeof item !== "string" || item.length > maxItemLen) return false;
+  }
+  return true;
+}
+
+function isPalmPairs(v, maxLen) {
+  if (!Array.isArray(v) || v.length > maxLen) return false;
+  for (const pair of v) {
+    if (!Array.isArray(pair) || pair.length !== 2) return false;
+    if (typeof pair[0] !== "string" || pair[0].length > 32) return false;
+    if (!numOk(pair[1], 0, 99)) return false;
+  }
+  return true;
 }
 
 export function validateSaveObject(d) {
@@ -72,6 +103,30 @@ export function validateSaveObject(d) {
       if (!CHEST_ALLOWED_SET.has(key) || !numOk(val, 0, 99)) return null;
     }
   }
+  if (d.playerName !== undefined && (typeof d.playerName !== "string" || d.playerName.length > 32)) return null;
+  if (d.mapFog !== undefined && (typeof d.mapFog !== "string" || d.mapFog.length > 400)) return null;
+  if (d.smokerItem !== undefined && (typeof d.smokerItem !== "string" || !SMOKER_ITEMS.has(d.smokerItem))) return null;
+  for (const posKey of ["shelterPos", "campfirePos", "canopyPos", "cabinPos"]) {
+    if (d[posKey] !== undefined && !isPosPair(d[posKey])) return null;
+  }
+  if (d.cairns !== undefined) {
+    if (!Array.isArray(d.cairns) || d.cairns.length > 12) return null;
+    for (const pair of d.cairns) {
+      if (!isPosPair(pair)) return null;
+    }
+  }
+  if (d.drops !== undefined) {
+    if (!Array.isArray(d.drops) || d.drops.length > 12) return null;
+    for (const dr of d.drops) {
+      if (!dr || typeof dr !== "object" || Array.isArray(dr)) return null;
+      if (!DROP_TYPES.has(dr.t) || !numOk(dr.x, -340, 340) || !numOk(dr.z, -320, 110)) return null;
+    }
+  }
+  if (d.secrets !== undefined && !isStringArray(d.secrets, 64)) return null;
+  if (d.collected !== undefined && !isStringArray(d.collected, 512)) return null;
+  if (d.journal !== undefined && !isStringArray(d.journal, 64)) return null;
+  if (d.cocos !== undefined && !isPalmPairs(d.cocos, 256)) return null;
+  if (d.chops !== undefined && !isPalmPairs(d.chops, 256)) return null;
   if (!numOk(d.day, 1, 9999) || !numOk(d.minutes, 0, 1439.99)) return null;
   return d;
 }

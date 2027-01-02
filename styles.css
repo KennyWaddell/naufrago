@@ -671,6 +671,12 @@ html, body {
   margin-bottom: 10px;
 }
 
+.victory-title {
+  font-size: clamp(1.6rem, 4.2vw, 2.3rem);
+  letter-spacing: 0.06em;
+  margin-bottom: 12px;
+}
+
 @media (pointer: coarse) and (orientation: portrait) {
   .rotate-overlay:not(.dismissed) {
     display: flex;
